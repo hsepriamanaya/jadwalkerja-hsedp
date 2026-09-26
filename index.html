@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portal Jadwal Kerja HSE</title>
+  <style>
+    :root {
+      --primary: #1a5d3a; --primary-light: #e8f3ec; --off: #f1f3f5;
+      --border: #dfe3e6; --text: #24312b; --muted: #6b7a72;
+      --cuti-bg: #fff5f5; --cuti-text: #c62828;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: #f6f8f7; color: var(--text); margin: 0; padding: 24px; }
+    .container { max-width: 900px; margin: 0 auto; }
+
+    /* PERBAIKAN HEADER & LOGO DIPERBESAR */
+    .header-section { 
+      display: flex; 
+      align-items: center; 
+      justify-content: space-between; 
+      margin-bottom: 20px; 
+      padding: 14px 20px; 
+      background: #fff; 
+      border: 1px solid var(--border); 
+      border-radius: 10px; 
+      box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+      gap: 16px; 
+    }
+    .header-title-group { 
+      display: flex; 
+      align-items: center; 
+      gap: 16px; 
+    }
+    .logo-img { 
+      height: 100px; 
+      width: 100px; 
+      object-fit: contain; 
+      border-radius: 6px; 
+    }
+    .header-text h1 { 
+      font-size: 21px; 
+      margin: 0 0 2px 0; 
+      color: var(--primary); 
+      font-weight: 700;
+      letter-spacing: -0.2px;
+    }
+    .header-text .subtitle { 
+      color: var(--muted); 
+      font-size: 13.5px; 
+      margin: 0; 
+      font-weight: 500;
+    }
+
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+    .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    input[type="date"], input[type="text"] { padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; min-width: 160px; width: 100%; }
+
+    button { background: var(--primary); color: #fff; border: 1px solid var(--primary); padding: 9px 16px; border-radius: 6px; font-size: 14px; cursor: pointer; font-weight: 500; }
+    button:hover { opacity: 0.9; }
+    button:disabled { background: var(--muted); border-color: var(--muted); cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--cuti-text); border: 1px solid var(--cuti-text); }
+    .btn-secondary:hover { background: var(--cuti-bg); }
+    .btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+    .btn-outline:hover { background: var(--primary-light); }
+
+    /* Style Autocomplete Custom */
+    .autocomplete-wrapper { position: relative; width: 100%; }
+    .autocomplete-items {
+      position: absolute; border: 1px solid var(--border);
+      border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      background-color: #fff; z-index: 99; top: 100%; left: 0; right: 0;
+      max-height: 200px; overflow-y: auto; margin-top: 4px; display: none;
+    }
+    .autocomplete-items div {
+      padding: 10px 12px; cursor: pointer; border-bottom: 1px solid #f1f3f5; font-size: 13.5px;
+    }
+    .autocomplete-items div:last-child { border-bottom: none; }
+    .autocomplete-items div:hover { background-color: var(--primary-light); color: var(--primary); font-weight: 600; }
+
+    .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 999; align-items: center; justify-content: center; padding: 20px; }
+    .modal-content { background: #fff; width: 100%; max-width: 500px; border-radius: 10px; padding: 24px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); max-height: 85vh; overflow-y: auto; position: relative; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+    .modal-header h2 { margin: 0; font-size: 18px; color: var(--text); }
+    .close-btn { background: transparent; border: none; font-size: 24px; cursor: pointer; color: var(--muted); padding: 0; line-height: 1; }
+    .cuti-list { list-style: none; padding: 0; margin: 0; }
+    .cuti-list li { padding: 12px 0; border-bottom: 1px dashed var(--border); }
+    .cuti-list li:last-child { border-bottom: none; }
+    .cuti-name { font-weight: 600; color: var(--text); font-size: 14.5px; }
+    .cuti-jabatan { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .cuti-dates { font-size: 13.5px; color: var(--cuti-text); font-weight: 600; background: var(--cuti-bg); display: inline-block; padding: 4px 8px; border-radius: 4px; margin-top: 4px; border: 1px solid #ffcdd2;}
+    .kosong-modal { text-align: center; color: var(--muted); font-style: italic; padding: 20px 0; }
+
+    #hasil-info { margin-top: 16px; font-size: 14px; color: var(--muted); }
+    .ringkasan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 16px; }
+    .ringkasan-kartu { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: #fbfcfb; }
+    .ringkasan-kartu h3 { margin: 0 0 8px 0; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+    .ringkasan-kartu .jumlah { background: var(--primary); color: #fff; border-radius: 10px; padding: 1px 8px; font-size: 11px; }
+    .ringkasan-kartu[data-kat="Masuk Siang"] h3 { color: #b8860b; }
+    .ringkasan-kartu[data-kat="Masuk Malam"] h3 { color: #2b4c8c; }
+    .ringkasan-kartu[data-kat="Cuti"] h3 { color: var(--cuti-text); }
+    .ringkasan-kartu[data-kat="Off"] h3 { color: #6b7a72; }
+    .ringkasan-kartu ul { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 160px; overflow-y: auto; }
+    .ringkasan-kartu li { padding: 3px 0; border-bottom: 1px dashed var(--border); }
+    .ringkasan-kartu li:last-child { border-bottom: none; }
+    .ringkasan-kartu .kosong { color: var(--muted); font-style: italic; }
+
+    .section-title { font-size: 13px; font-weight: 600; color: var(--muted); margin: 22px 0 4px 0; text-transform: uppercase; letter-spacing: 0.4px; }
+
+    /* Style Freeze Pane (Sticky Header) */
+    .table-responsive { 
+      width: 100%; 
+      max-height: 65vh; 
+      overflow-y: auto;  
+      overflow-x: auto; 
+      -webkit-overflow-scrolling: touch; 
+      margin-top: 12px; 
+      border: 1px solid var(--border); 
+      border-radius: 6px; 
+      background: #fff;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; white-space: nowrap; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    
+    th { 
+      background: var(--primary-light); 
+      color: var(--primary); 
+      font-weight: 600; 
+      position: sticky; 
+      top: 0; 
+      z-index: 10; 
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
+
+    tr.off-row td { color: var(--muted); background: var(--off); }
+    tr.cuti-row td { color: var(--cuti-text); background: var(--cuti-bg); font-weight: 500; }
+    tr.hari-minggu td { color: #b3413a; }
+
+    /* Highlight Hari Ini */
+    tr.hari-ini td {
+      background-color: #fff3cd !important;
+      font-weight: bold;
+      color: #856404;
+      border-top: 2px solid #ffeeba;
+      border-bottom: 2px solid #ffeeba;
+    }
+    .badge-hari-ini {
+      background-color: #d39e00;
+      color: #ffffff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      margin-left: 6px;
+      font-weight: bold;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      vertical-align: middle;
+    }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-weight: 600; font-size: 12px; text-align: center; }
+    .badge.off { background: #eceeef; color: #8a938d; }
+    .badge.kerja { background: #d9f0e2; color: #1a5d3a; }
+    .badge.cuti { background: #ffebee; color: var(--cuti-text); border: 1px solid #ffcdd2; }
+
+    .msg-error { background: #fdeceb; border: 1px solid #f3c6c2; color: #8a2e26; padding: 10px 12px; border-radius: 6px; font-size: 13px; }
+    .loading { color: var(--muted); font-size: 13px; }
+    .legend { margin-top: 14px; font-size: 12px; color: var(--muted); }
+    .legend span { margin-right: 14px; }
+
+    .ringkas-bulan { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+    .ringkas-bulan .chip { border: 1px solid var(--border); border-radius: 20px; padding: 5px 12px; font-size: 12.5px; background: #fbfcfb; }
+    .ringkas-bulan .chip b { color: var(--primary); }
+
+    /* Penyesuaian khusus tampilan HP */
+    @media (max-width: 600px) {
+      body { padding: 12px; }
+      .header-section { padding: 10px 14px; }
+      .logo-img { height: 56px; width: 56px; }
+      .header-text h1 { font-size: 17px; }
+      .header-text .subtitle { font-size: 11.5px; }
+      .controls { flex-direction: column; align-items: stretch; }
+      .field { width: 100%; }
+      input[type="date"], input[type="text"] { width: 100%; min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="header-section">
+      <div class="header-title-group">
+        <img src="https://lh3.googleusercontent.com/u/0/d/1OJofc87kqWPXwHzUr2YJqJeeSnfvmII6" alt="Logo DP" class="logo-img">
+        <div class="header-text">
+          <h1>Portal Jadwal Kerja</h1>
+          <div class="subtitle">Departemen Health Safety Environment</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div class="field">
+          <label for="tanggal">Pilih Tanggal</label>
+          <input type="date" id="tanggal" onkeydown="if(event.key==='Enter')muatJadwal()">
+        </div>
+        <button id="btn-tampil" onclick="muatJadwal()">Tampilkan Harian</button>
+        <button id="btn-cuti" class="btn-secondary" onclick="bukaRekapCuti()">📅 Jadwal Cuti Bulanan</button>
+        
+        <div class="field" style="flex:1; min-width:220px;">
+          <label for="search">Cari Nama (tampil jadwal sebulan penuh)</label>
+          <div class="autocomplete-wrapper">
+            <input type="text" id="search" placeholder="Ketik nama... (cth. Robby)" onkeyup="filterNama(this.value)" autocomplete="off">
+            <div id="autocomplete-list" class="autocomplete-items"></div>
+          </div>
+        </div>
+
+      </div>
+      <div id="hasil-info"></div>
+      <div id="hasil"></div>
+    </div>
+  </div>
+
+  <div id="modal-cuti" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modal-title">Jadwal Cuti Bulanan</h2>
+        <button class="close-btn" onclick="tutupModalCuti()">&times;</button>
+      </div>
+      <div id="modal-body">Memuat data...</div>
+    </div>
+  </div>
+
+  <script>
+    // ======================================================================
+    // PENTING: GANTI URL DI BAWAH INI DENGAN URL WEB APP ANDA
+    // ======================================================================
+    const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzm8T94NJ4EU1jpk5ZS-ZiXZCnQyoAY44kkH6MBddK6N-vJxx-UfT1QC-MMuI6N9XUJ/exec';
+    // ======================================================================
+
+    document.getElementById('tanggal').valueAsDate = new Date();
+
+    var daftarKaryawanGlobal = []; 
+
+    // Mengambil daftar nama karyawan saat halaman dimuat
+    async function loadDaftarNama() {
+      try {
+        const response = await fetch(SCRIPT_URL + '?action=getDaftarNamaKaryawan');
+        const data = await response.json();
+        if(!data.error) {
+          daftarKaryawanGlobal = data || [];
+        }
+      } catch (err) {
+        console.error('Gagal memuat daftar nama:', err.message);
+      }
+    }
+    
+    // Panggil saat halaman dibuka
+    loadDaftarNama();
+
+    function filterNama(val) {
+      var listNode = document.getElementById('autocomplete-list');
+      listNode.innerHTML = ''; 
+      
+      if (!val) {
+        listNode.style.display = 'none';
+        return;
+      }
+      
+      listNode.style.display = 'block';
+      var adaHasil = false;
+      var kataKunci = val.toLowerCase();
+
+      for (var i = 0; i < daftarKaryawanGlobal.length; i++) {
+        var nama = daftarKaryawanGlobal[i];
+        var startIndex = nama.toLowerCase().indexOf(kataKunci);
+        
+        if (startIndex > -1) {
+          adaHasil = true;
+          var divItem = document.createElement('div');
+          
+          var matchedText = nama.substring(startIndex, startIndex + kataKunci.length);
+          var sisaKiri = nama.substring(0, startIndex);
+          var sisaKanan = nama.substring(startIndex + kataKunci.length);
+          divItem.innerHTML = sisaKiri + "<b style='color: var(--primary);'>" + matchedText + "</b>" + sisaKanan;
+          
+          divItem.addEventListener('click', function() {
+            document.getElementById('search').value = this.innerText; 
+            listNode.style.display = 'none'; 
+            cariNamaSebulan(); 
+          });
+          listNode.appendChild(divItem);
+        }
+      }
+
+      if (!adaHasil) {
+        var divKosong = document.createElement('div');
+        divKosong.innerHTML = '<i>Nama tidak ditemukan</i>';
+        divKosong.style.color = 'var(--muted)';
+        divKosong.style.cursor = 'default';
+        listNode.appendChild(divKosong);
+      }
+    }
+
+    document.addEventListener('click', function (e) {
+      if (e.target.id !== 'search') {
+        document.getElementById('autocomplete-list').style.display = 'none';
+      }
+    });
+
+    // Memuat jadwal harian
+    async function muatJadwal() {
+      document.getElementById('search').value = '';
+      var tgl = document.getElementById('tanggal').value;
+      if (!tgl) return;
+
+      var btn = document.getElementById('btn-tampil');
+      btn.disabled = true; btn.innerText = 'Memuat...';
+      document.getElementById('hasil-info').innerHTML = '<span class="loading">Memuat data harian...</span>';
+      document.getElementById('hasil').innerHTML = '';
+
+      try {
+        const response = await fetch(SCRIPT_URL + '?action=getJadwalTanggal&tanggal=' + tgl);
+        const data = await response.json();
+        
+        btn.disabled = false; btn.innerText = 'Tampilkan Harian';
+        tampilkanHasil(data);
+      } catch (err) {
+        btn.disabled = false; btn.innerText = 'Tampilkan Harian';
+        document.getElementById('hasil-info').innerHTML = '<div class="msg-error">Gagal memuat data: ' + err.message + '</div>';
+      }
+    }
+
+    function tampilkanHasil(data) {
+      var info = document.getElementById('hasil-info');
+      var hasil = document.getElementById('hasil');
+
+      if (data.error) {
+        info.innerHTML = '<div class="msg-error">' + data.error + '</div>'; hasil.innerHTML = ''; return;
+      }
+
+      info.innerHTML = data.hari + ', ' + data.tanggalTampil + ' &middot; sumber sheet: <strong>' + data.sheet + '</strong> &middot; total ' + data.karyawan.length + ' karyawan';
+
+      var kartuRingkasan = data.urutanKategori.map(function (kat) {
+        var daftar = data.ringkasan[kat] || [];
+        var isi = daftar.length
+          ? '<ul>' + daftar.map(function (o) { return '<li>' + o.nama + '<br><span style="color:var(--muted);font-size:11px">' + o.jabatan + '</span></li>'; }).join('') + '</ul>'
+          : '<div class="kosong">Tidak ada</div>';
+        return '<div class="ringkasan-kartu" data-kat="' + kat + '"><h3>' + kat + ' <span class="jumlah">' + daftar.length + '</span></h3>' + isi + '</div>';
+      }).join('');
+
+      var rows = data.karyawan.map(function (k) {
+        var kodeUpper = (k.kode || '').toUpperCase();
+        var isOff = kodeUpper === 'OFF' || kodeUpper === '';
+        var isCuti = kodeUpper === 'C';
+
+        var jamKerja = data.legend[k.kode] || (isOff ? '-' : (isCuti ? 'Cuti Lapangan / Tahunan' : ''));
+        var badgeClass = isOff ? 'off' : (isCuti ? 'cuti' : 'kerja');
+        var rowClass = isOff ? 'off-row' : (isCuti ? 'cuti-row' : '');
+
+        return '<tr class="' + rowClass + '" data-nama="' + k.nama.toLowerCase() + '">' +
+          '<td>' + k.no + '</td><td>' + k.nama + '</td><td>' + k.jabatan + '</td>' +
+          '<td><span class="badge ' + badgeClass + '">' + (k.kode || '-') + '</span></td><td>' + jamKerja + '</td></tr>';
+      }).join('');
+
+      var legendItems = Object.keys(data.legend).map(function (kode) {
+        return '<span><strong>' + kode + '</strong> = ' + data.legend[kode] + '</span>';
+      }).join('');
+
+      hasil.innerHTML = '<div class="ringkasan-grid">' + kartuRingkasan + '</div><div class="section-title">Detail per karyawan</div><div class="table-responsive"><table><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th><th>Kode</th><th>Jam Kerja</th></tr></thead><tbody id="tbody-jadwal">' + rows + '</tbody></table></div><div class="legend">' + legendItems + '</div>';
+    }
+
+    // Mencari jadwal sebulan penuh per karyawan
+    async function cariNamaSebulan() {
+      var tglInput = document.getElementById('tanggal').value;
+      var nama = document.getElementById('search').value.trim();
+      if (!tglInput) return;
+      if (!nama) { muatJadwal(); return; }
+
+      document.getElementById('hasil-info').innerHTML = '<span class="loading">Mencari jadwal ' + nama + '...</span>';
+      document.getElementById('hasil').innerHTML = '';
+      
+      try {
+        const url = SCRIPT_URL + '?action=getJadwalBulananByTanggal&tanggal=' + tglInput + '&namaKaryawan=' + encodeURIComponent(nama);
+        const response = await fetch(url);
+        const data = await response.json();
+        
+        tampilkanHasilBulanan(data, tglInput);
+      } catch (err) {
+        document.getElementById('hasil-info').innerHTML = '<div class="msg-error">Gagal memuat data: ' + err.message + '</div>';
+      }
+    }
+
+    function tampilkanHasilBulanan(data, tglInput) {
+      var info = document.getElementById('hasil-info');
+      var hasil = document.getElementById('hasil');
+
+      if (data.error) {
+        info.innerHTML = '<div class="msg-error">' + data.error + '</div>' +
+          '<div style="margin-top:8px"><button class="btn-outline" onclick="muatJadwal()">‹ Kembali ke tampilan harian</button></div>';
+        hasil.innerHTML = '';
+        return;
+      }
+
+      info.innerHTML = 'Jadwal sebulan penuh — <strong>' + data.nama + '</strong> (' + data.jabatan + ')' +
+        ' &middot; sumber sheet: <strong>' + data.sheet + '</strong>' +
+        ' <button class="btn-outline" style="margin-left:10px" onclick="muatJadwal()">‹ Kembali ke tampilan harian</button>';
+
+      var tally = {};
+      data.rincian.forEach(function (r) {
+        var kat = r.kategori || 'Lainnya';
+        tally[kat] = (tally[kat] || 0) + (r.kode ? 1 : 0);
+      });
+      var chips = Object.keys(tally).map(function (kat) {
+        return '<div class="chip">' + kat + ': <b>' + tally[kat] + '</b> hari</div>';
+      }).join('');
+
+      // 1. Baca informasi Sheet yang sedang ditampilkan
+      var partsSheet = data.sheet.split(' '); 
+      var namaBulanArr = ['JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI', 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'];
+      var sheetBulanIdx = namaBulanArr.indexOf(partsSheet[0]);
+      var sheetTahun = parseInt(partsSheet[1]);
+
+      // 2. Ambil tanggal HARI INI secara REAL TIME dari sistem komputer/HP
+      var waktuSekarang = new Date();
+      var tahunSekarang = waktuSekarang.getFullYear();
+      var bulanSekarang = waktuSekarang.getMonth();
+      var tanggalSekarang = waktuSekarang.getDate();
+
+      // 3. Cek apakah sheet yang terbuka sekarang adalah bulan dan tahun yang sama dengan real-time saat ini
+      var isBulanSekarang = (sheetBulanIdx === bulanSekarang && sheetTahun === tahunSekarang);
+
+      var rows = data.rincian.map(function (r) {
+        var kodeUpper = (r.kode || '').toUpperCase();
+        var isOff = kodeUpper === 'OFF' || kodeUpper === '';
+        var isCuti = kodeUpper === 'C';
+        var isMinggu = r.hari === 'Minggu';
+        
+        // 4. Highlight hanya menyala jika bulan-nya cocok dengan bulan ini (real time), dan tanggalnya cocok dengan hari ini
+        var isHariIni = isBulanSekarang && (r.tanggal === tanggalSekarang);
+
+        var jamKerja = data.legend[r.kode] || (isOff ? '-' : (isCuti ? 'Cuti Lapangan / Tahunan' : ''));
+        var badgeClass = isOff ? 'off' : (isCuti ? 'cuti' : 'kerja');
+        
+        var rowClass = '';
+        if (isHariIni) {
+          rowClass = 'hari-ini';
+        } else {
+          rowClass = (isOff ? 'off-row' : (isCuti ? 'cuti-row' : '')) + (isMinggu ? ' hari-minggu' : '');
+        }
+
+        var labelTanggal = r.tanggal + (isHariIni ? ' <span class="badge-hari-ini">Hari Ini</span>' : '');
+
+        return '<tr class="' + rowClass + '">' +
+          '<td>' + labelTanggal + '</td>' +
+          '<td>' + (r.hari || '-') + '</td>' +
+          '<td><span class="badge ' + badgeClass + '">' + (r.kode || '-') + '</span></td>' +
+          '<td>' + (r.kategori || '-') + '</td>' +
+          '<td>' + jamKerja + '</td>' +
+        '</tr>';
+      }).join('');
+
+      hasil.innerHTML =
+        '<div class="ringkas-bulan">' + chips + '</div>' +
+        '<div class="table-responsive"><table>' +
+          '<thead><tr><th>Tanggal</th><th>Hari</th><th>Kode</th><th>Kategori</th><th>Jam Kerja</th></tr></thead>' +
+          '<tbody>' + rows + '</tbody>' +
+        '</table></div>';
+    }
+
+    // Memuat rekap jadwal cuti bulanan
+    async function bukaRekapCuti() {
+      var tgl = document.getElementById('tanggal').value;
+      if (!tgl) return;
+
+      document.getElementById('modal-cuti').style.display = 'flex';
+      document.getElementById('modal-body').innerHTML = '<span class="loading">Menarik data dari sheet bulan ini...</span>';
+
+      try {
+        const response = await fetch(SCRIPT_URL + '?action=getRekapCutiBulan&tanggal=' + tgl);
+        const data = await response.json();
+        
+        if (data.error) {
+          document.getElementById('modal-body').innerHTML = '<div class="msg-error">' + data.error + '</div>';
+          return;
+        }
+        document.getElementById('modal-title').innerText = 'Jadwal Cuti Bulan ' + data.bulan;
+
+        if (data.dataCuti.length === 0) {
+          document.getElementById('modal-body').innerHTML = '<div class="kosong-modal">Tidak ada karyawan yang dijadwalkan cuti pada bulan ini.</div>';
+          return;
+        }
+
+        var html = '<ul class="cuti-list">';
+        data.dataCuti.forEach(function (item) {
+          html += '<li><div class="cuti-name">' + item.nama + '</div>' +
+            '<div class="cuti-jabatan">' + item.jabatan + '</div>' +
+            '<div class="cuti-dates">✈️ Tanggal: ' + item.tanggal + '</div></li>';
+        });
+        html += '</ul>';
+        document.getElementById('modal-body').innerHTML = html;
+        
+      } catch (err) {
+        document.getElementById('modal-body').innerHTML = '<div class="msg-error">Gagal memuat rekap cuti: ' + err.message + '</div>';
+      }
+    }
+
+    function tutupModalCuti() { document.getElementById('modal-cuti').style.display = 'none'; }
+
+    // Render awal jadwal
+    muatJadwal();
+  </script>
+</body>
+</html>
