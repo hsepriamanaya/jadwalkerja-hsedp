@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+:root{--pri:#1a5d3a;--pl:#e8f3ec;--bd:#dfe3e6;--tx:#24312b;--mu:#6b7a72;--bad:#c62828}
+*{box-sizing:border-box}
+body{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#f6f8f7;color:var(--tx);margin:0;padding:20px}
+h1{font-size:21px;color:var(--pri);margin:0 0 2px}
+.sub{color:var(--mu);font-size:13px;margin-bottom:14px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:3px}
+label{font-size:12px;color:var(--mu);font-weight:600}
+input{padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font-size:13.5px}
+input[type=number]{width:70px}
+button{background:var(--pri);color:#fff;border:1px solid var(--pri);padding:8px 13px;border-radius:6px;font-size:13.5px;cursor:pointer}
+button.o{background:#fff;color:var(--pri)}
+button:disabled{opacity:.5;cursor:wait}
+details summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--pri)}
+#st{font-size:13px;margin:8px 0;min-height:18px}
+.err{color:var(--bad)}
+.pal{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.pal button{min-width:46px;border:2px solid transparent;color:var(--tx)}
+.pal button.on{border-color:var(--tx);font-weight:700}
+.gw{overflow:auto;max-height:68vh;border:1px solid var(--bd);border-radius:8px;background:#fff}
+table{border-collapse:separate;border-spacing:0;font-size:12px;user-select:none}
+th,td{border-right:1px solid var(--bd);border-bottom:1px solid var(--bd);padding:0;text-align:center;min-width:34px;height:28px}
+th{background:var(--pl);position:sticky;top:0;z-index:2;font-weight:600}
+th.sun{color:var(--bad)}
+.nm{position:sticky;left:0;background:#fff;z-index:1;min-width:170px;text-align:left;padding:0 8px;white-space:nowrap}
+th.nm{z-index:3;background:var(--pl)}
+td.c{cursor:crosshair}
+.k-p{background:#fff1c9}.k-m{background:#cfdcf5}.k-s{background:#d4eedf}.k-off{background:#eceeef;color:#8a938d}.k-c{background:#ffd9dc;color:var(--bad);font-weight:700}
+.x{background:#9e9e9e;cursor:not-allowed}
+td.bad{outline:2px solid var(--bad);outline-offset:-2px}
+tr.sum td{background:#fbfcfb;font-weight:600}
+td.low{color:#fff;background:var(--bad)}
+#iss{font-size:12.5px;max-height:150px;overflow:auto;margin:6px 0 0;padding-left:18px}
+.ok{color:var(--pri)}
+</style>
+</head>
+<body>
+<h1>Admin Jadwal Kerja</h1>
+<div class="sub">Atur jadwal bulanan: isi manual, buat dari pola, atau salin dari bulan lalu.</div>
+
+<div class="card">
+  <div class="row">
+    <div class="f"><label>Bulan</label><input type="month" id="bln"></div>
+    <button onclick="muat()">Muat jadwal</button>
+    <button class="o" onclick="buat()">Buat sheet bulan ini</button>
+    <button class="o" onclick="salin()">Salin dari bulan lalu</button>
+    <button id="bs" onclick="simpan()">Simpan ke sheet</button>
+    <button class="o" onclick="ekspor('pdf')">PDF</button>
+    <button class="o" onclick="ekspor('xlsx')">Excel</button>
+  </div>
+  <div id="st"></div>
+  <div class="row" style="margin:8px 0"><button class="o" onclick="generate()">Terapkan roster tiap karyawan</button>
+    <span style="font-size:12px;color:var(--mu)">Memakai sheet Master Roster, kolom Roster dan Mulai Siklus di Master Karyawan. Cuti (C) yang sudah ada dipertahankan.</span></div>
+  <details><summary>Aturan validasi</summary>
+    <div class="row" style="margin-top:8px">
+      <div class="f"><label>Min orang shift P/S</label><input type="number" id="minP" value="3" min="0"></div>
+      <div class="f"><label>Min orang shift M</label><input type="number" id="minM" value="3" min="0"></div>
+      <div class="f"><label>Maks M beruntun</label><input type="number" id="maxM" value="4" min="1"></div>
+      <div class="f"><label>Maks hari kerja beruntun</label><input type="number" id="maxK" value="13" min="1"></div>
+      <div class="f"><label>Maks cuti bersamaan</label><input type="number" id="maxC" value="99" min="0"></div>
+      <button class="o" onclick="validasi()">Periksa</button>
+    </div>
+  </details>
+</div>
+
+<div class="card">
+  <div class="pal" id="pal"></div>
+  <div class="gw"><table id="tb"></table></div>
+  <div id="vs" style="margin-top:8px;font-size:13px"></div>
+  <ul id="iss"></ul>
+</div>
+
+<script>
+var BLN=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
+var S=null, brush='P', down=false, dirty=false;
+var $=function(i){return document.getElementById(i)};
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function msg(t,e){var s=$('st');s.className=e?'err':'';s.textContent=t}
+function busy(b){['bs'].forEach(function(i){$(i).disabled=b})}
+function namaSheet(off){var v=$('bln').value.split('-'),d=new Date(+v[0],+v[1]-1+(off||0),1);return {n:BLN[d.getMonth()]+' '+d.getFullYear(),y:d.getFullYear(),m:d.getMonth()}}
+var d0=new Date();$('bln').value=d0.getFullYear()+'-'+('0'+(d0.getMonth()+1)).slice(-2);
+
+function gagal(e){busy(false);msg(e.message,true)}
+function muat(){
+  msg('Memuat...');
+  google.script.run.withSuccessHandler(function(d){S=d;dirty=false;if(S.kodeList.indexOf('Off')<0)S.kodeList.push('Off');if(S.kodeList.indexOf('C')<0)S.kodeList.push('C');pal();gambar();msg('Jadwal '+d.sheet+' dimuat.')}).withFailureHandler(gagal).adminGetBulan(namaSheet().n);
+}
+function buat(){
+  var s=namaSheet();if(!confirm('Buat sheet "'+s.n+'" dari template?'))return;
+  msg('Membuat sheet...');
+  google.script.run.withSuccessHandler(function(){muat()}).withFailureHandler(gagal).adminBuatSheet(s.y,s.m);
+}
+function pal(){
+  $('pal').innerHTML='<span style="font-size:12px;color:var(--mu)">Kuas:</span>'+S.kodeList.concat(['Kosong']).map(function(k){
+    return '<button class="k-'+k.toLowerCase()+(k==brush?' on':'')+'" onclick="brush=\''+k+'\';pal()">'+esc(k)+'</button>'}).join('');
+}
+function gambar(){
+  var h='<tr><th class="nm">Nama</th>'+S.hari.map(function(x){return '<th class="'+(x.hari=='Minggu'?'sun':'')+'">'+x.tgl+'<br><small>'+x.hari.slice(0,3)+'</small></th>'}).join('')+'</tr>';
+  S.rows.forEach(function(r,i){
+    h+='<tr><td class="nm" title="'+esc(r.jabatan)+'">'+esc(r.nama)+'</td>'+r.kode.map(function(k,d){return '<td class="c k-'+k.toLowerCase()+'" data-r="'+i+'" data-d="'+d+'">'+esc(k)+'</td>'}).join('')+'</tr>';
+  });
+  ['P','M','Off','C'].forEach(function(k){h+='<tr class="sum"><td class="nm">Jumlah '+k+'</td>'+S.hari.map(function(x,d){return '<td id="s'+k+d+'"></td>'}).join('')+'</tr>'});
+  $('tb').innerHTML=h;validasi();
+}
+function cat(k){return k=='M'?'M':(k==''||k=='Off'||k=='C')?k||'Off':'P'}
+function paint(td){
+  if(!td||td.dataset.r==null)return;
+  var r=+td.dataset.r,d=+td.dataset.d,k=brush=='Kosong'?'':brush;
+  if(S.rows[r].kode[d]===k)return;
+  S.rows[r].kode[d]=k;td.className='c k-'+k.toLowerCase();td.textContent=k;dirty=true;
+}
+$('tb').addEventListener('mousedown',function(e){down=true;paint(e.target.closest('td'));e.preventDefault()});
+$('tb').addEventListener('mouseover',function(e){if(down)paint(e.target.closest('td'))});
+document.addEventListener('mouseup',function(){if(down){down=false;validasi()}});
+window.onbeforeunload=function(){return dirty?'Ada perubahan belum disimpan.':undefined};
+
+function generate(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  msg('Mengambil data roster...');
+  google.script.run.withSuccessHandler(function(R){
+    var p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],n=0,z=function(v){return('0'+v).slice(-2)};
+    S.rows.forEach(function(r){
+      var o=R.orang[r.nama.toLowerCase()],ro=o&&R.roster[o.roster];
+      if(!ro||(ro.tipe=='SIKLUS'&&!o.mulai)){skip.push(r.nama);return}
+      n++;
+      r.kode=r.kode.map(function(k,d){
+        if(k=='C')return k;
+        var tg=S.hari[d].tgl;
+        if(ro.tipe=='KALENDER'){var w=new Date(y,m,tg).getDay();return(w==0||w==6||(ro.merah&&R.merah.indexOf(y+'-'+z(m+1)+'-'+z(tg))>=0))?'Off':ro.kode}
+        var a=o.mulai.split('-'),diff=Math.round((Date.UTC(y,m,tg)-Date.UTC(+a[0],a[1]-1,+a[2]))/864e5),
+            blk=ro.kerja+ro.off,len=ro.blok>0?ro.blok*blk+ro.cuti:blk,pos=((diff%len)+len)%len;
+        if(ro.blok>0&&pos>=ro.blok*blk)return'C';
+        return pos%blk<ro.kerja?ro.kode:'Off';
+      });
+    });
+    dirty=true;gambar();
+    msg('Roster diterapkan ke '+n+' karyawan.'+(skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+' Periksa lalu simpan.',skip.length>0);
+  }).withFailureHandler(gagal).adminGetRoster();
+}
+function salin(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  var prev=namaSheet(-1).n;msg('Mengambil '+prev+'...');
+  google.script.run.withSuccessHandler(function(p){
+    var by={};p.rows.forEach(function(r){by[r.nama.toLowerCase()]=r});var hit=0;
+    S.rows.forEach(function(r){var o=by[r.nama.toLowerCase()];if(!o)return;hit++;
+      r.kode=r.kode.map(function(k,d){var v=o.kode[d]||'';return k=='C'?'C':(v=='C'?'':v)})});
+    dirty=true;gambar();msg('Disalin dari '+prev+' untuk '+hit+' dari '+S.rows.length+' karyawan (cuti tidak ikut disalin).');
+  }).withFailureHandler(gagal).adminGetBulan(prev);
+}
+function simpan(){
+  if(!S)return;if(!confirm('Simpan jadwal ke sheet "'+S.sheet+'"?'))return;
+  busy(true);msg('Menyimpan...');
+  google.script.run.withSuccessHandler(function(t){busy(false);dirty=false;msg(t)}).withFailureHandler(gagal)
+    .adminSimpanBulan(S.sheet,S.rows.map(function(r){return r.kode}));
+}
+function ekspor(f){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  if(dirty&&!confirm('Perubahan belum disimpan, export hanya memuat data di sheet. Lanjut?'))return;
+  msg('Menyiapkan '+f.toUpperCase()+'...');
+  google.script.run.withSuccessHandler(function(x){
+    var b=atob(x.b64),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
+    var l=document.createElement('a');l.href=URL.createObjectURL(new Blob([a],{type:x.mime}));l.download=x.nama;l.click();msg('Diunduh: '+x.nama);
+  }).withFailureHandler(gagal).adminExport(S.sheet,f);
+}
+
+function validasi(){
+  if(!S)return;
+  var minP=+$('minP').value,minM=+$('minM').value,maxM=+$('maxM').value,maxK=+$('maxK').value,maxC=+$('maxC').value;
+  var iss=[],D=S.hari.length;
+  document.querySelectorAll('td.bad').forEach(function(t){t.classList.remove('bad')});
+  var mark=function(r,d){var t=document.querySelector('td[data-r="'+r+'"][data-d="'+d+'"]');if(t)t.classList.add('bad')};
+  for(var d=0;d<D;d++){
+    var n={P:0,M:0,Off:0,C:0},tg=S.hari[d].tgl;
+    S.rows.forEach(function(r){n[cat(r.kode[d])]++});
+    ['P','M','Off','C'].forEach(function(k){var e=$('s'+k+d);e.textContent=n[k];e.className=((k=='P'&&n.P<minP)||(k=='M'&&n.M<minM))?'low':''});
+    if(n.P<minP)iss.push('Tgl '+tg+': shift P/S hanya '+n.P+' orang (min '+minP+')');
+    if(n.M<minM)iss.push('Tgl '+tg+': shift M hanya '+n.M+' orang (min '+minM+')');
+    if(n.C>maxC)iss.push('Tgl '+tg+': '+n.C+' orang cuti bersamaan (maks '+maxC+')');
+  }
+  S.rows.forEach(function(r,i){
+    var m=0,k=0;
+    for(var d=0;d<D;d++){
+      var c=cat(r.kode[d]);
+      m=c=='M'?m+1:0;k=(c=='P'||c=='M')?k+1:0;
+      if(m==maxM+1){iss.push(r.nama+': shift M lebih dari '+maxM+' hari beruntun (tgl '+S.hari[d].tgl+')');mark(i,d)}
+      if(k==maxK+1){iss.push(r.nama+': kerja lebih dari '+maxK+' hari beruntun (tgl '+S.hari[d].tgl+')');mark(i,d)}
+      if(d>0&&cat(r.kode[d-1])=='M'&&c=='P'){iss.push(r.nama+': M langsung ke P tanpa istirahat (tgl '+S.hari[d].tgl+')');mark(i,d)}
+    }
+  });
+  $('vs').innerHTML=iss.length?'<b class="err">'+iss.length+' temuan</b>':'<b class="ok">Semua aturan terpenuhi.</b>';
+  $('iss').innerHTML=iss.slice(0,60).map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+(iss.length>60?'<li>...dan '+(iss.length-60)+' lainnya</li>':'');
+}
+</script>
+</body>
+</html>
