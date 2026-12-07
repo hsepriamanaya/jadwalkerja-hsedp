@@ -91,7 +91,7 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
 if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 var SCRIPT_URL='https://script.google.com/macros/s/AKfycbzm8T94NJ4EU1jpk5ZS-ZiXZCnQyoAY44kkH6MBddK6N-vJxx-UfT1QC-MMuI6N9XUJ/exec';
 var BLN=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
-var S=null,R=null,brush='P',down=false,dirty=false,KUNCI='';
+var S=null,R=null,CT=[],brush='P',down=false,dirty=false,KUNCI='';
 try{KUNCI=localStorage.getItem('kunciAdmin')||''}catch(e){}
 var $=function(i){return document.getElementById(i)};
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -196,6 +196,7 @@ function generate(){
   Promise.all([api('adminGetRoster',{tahun:+S.sheet.split(' ')[1]}),lanjut?api('adminGetBulan',{sheet:pr}):Promise.resolve(null)]).then(function(x){
     var R=x[0],by={},p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],fb=[],n=0,z=function(v){return('0'+v).slice(-2)},O=offKode();
     if(x[1])x[1].rows.forEach(function(r){by[r.nama.toLowerCase()]=r});
+    CT=R.cuti||[];
     S.rows.forEach(function(r){
       var o=R.orang[r.nama.toLowerCase()],ro=o&&R.roster[o.roster];
       if(!ro){skip.push(r.nama);return}
@@ -213,6 +214,7 @@ function generate(){
       r.kode=r.kode.map(function(k,d){
         if(k&&(k.toUpperCase()=='C'||!dikenal(k)))return k;
         var tg=S.hari[d].tgl;
+        if(cutiHari(r.nama,y+'-'+z(m+1)+'-'+z(tg)))return 'C';
         if(!pa){var w=new Date(y,m,tg).getDay();return(w==0||w==6||(ro.merah&&R.merah.indexOf(y+'-'+z(m+1)+'-'+z(tg))>=0))?O:ro.kode}
         return pa[((pos0+tg)%pa.length+pa.length)%pa.length];
       });
@@ -257,9 +259,13 @@ function bukaRoster(){
       '<tr><td><input id="nn" placeholder="+ nama karyawan baru"></td><td><input id="nj" placeholder="Jabatan"></td><td>Aktif</td><td>'+sel('nr','')+'</td><td><input type="date" id="nm"></td></tr></table>'+
       '<div style="margin:10px 0"><button onclick="simpanRoster()">Simpan data karyawan</button> <button class="o" onclick="sinkron()">Tambahkan karyawan aktif yang belum ada ke sheet bulan ini</button></div>'+
       '<div style="font-size:12px;color:var(--mu);margin-bottom:10px">Resign: ubah Status ke Non-Aktif (riwayat di bulan lama tetap ada, bulan baru tidak memuatnya). Karyawan baru: isi baris paling bawah lalu simpan.</div>'+
+      '<div class="f" style="margin-top:12px"><label>Cuti di luar roster (umrah, darurat, melahirkan, dll.)</label></div>'+
+      '<table class="rt"><tr><th>Nama</th><th>Dari</th><th>Sampai</th><th>Jenis</th><th>Keterangan</th><th></th></tr><tbody id="ctb"></tbody>'+
+      '<tr><td><select id="cn">'+d.karyawan.filter(function(k){return k.status!='Non-Aktif'}).map(function(k){return '<option>'+esc(k.nama)+'</option>'}).join('')+'</select></td><td><input type="date" id="cd"></td><td><input type="date" id="cs"></td><td><select id="cj"><option>Umrah/Haji</option><option>Darurat</option><option>Melahirkan</option><option>Sakit panjang</option><option>Lainnya</option></select></td><td><input id="ck" placeholder="opsional"></td><td><button class="o" onclick="tambahCuti()">Tambah</button></td></tr></table>'+
+      '<div style="margin:8px 0 12px"><button onclick="simpanCuti()">Simpan cuti</button> <button class="o" onclick="terapkanCuti()">Terapkan cuti ke grid bulan ini</button></div>'+
       '<div class="f"><label>Tanggal merah, satu per baris: 2026-12-25 Nama libur (terisi otomatis, boleh diedit)</label><textarea id="mrh">'+d.merahTeks.join('\n')+'</textarea></div>'+
       '<div style="margin-top:8px"><button onclick="simpanMerah()">Simpan tanggal merah</button> <button class="o" onclick="tarikMerah()">Tarik otomatis dari internet</button></div>';
-    msg(d.peringatan||'Data karyawan dimuat.',!!d.peringatan);
+    CT=d.cuti||[];drawCuti();msg(d.peringatan||'Data karyawan dimuat.',!!d.peringatan);
   }).catch(gagal);
 }
 function simpanRoster(){
@@ -274,6 +280,25 @@ function sinkron(){
   if(dirty&&!confirm('Ada perubahan di grid yang belum disimpan dan akan hilang saat dimuat ulang. Lanjut?'))return;
   msg('Menambahkan karyawan ke '+S.sheet+'...');
   api('adminSinkronSheet',{sheet:S.sheet}).then(function(j){muat(j.pesan)}).catch(gagal);
+}
+function drawCuti(){
+  $('ctb').innerHTML=CT.map(function(c,i){return '<tr><td>'+esc(c.nama)+'</td><td>'+c.dari+'</td><td>'+c.sampai+'</td><td>'+esc(c.jenis)+'</td><td>'+esc(c.ket)+'</td><td><button class="o" onclick="hapusCuti('+i+')">Hapus</button></td></tr>'}).join('')||'<tr><td colspan="6" style="color:var(--mu)">Belum ada cuti khusus.</td></tr>';
+}
+function tambahCuti(){
+  var n=$('cn').value,a=$('cd').value,b=$('cs').value;
+  if(!n||!a||!b)return msg('Isi nama, tanggal dari, dan tanggal sampai.',true);
+  if(b<a)return msg('Tanggal sampai harus sama dengan atau setelah tanggal dari.',true);
+  CT.push({nama:n,dari:a,sampai:b,jenis:$('cj').value,ket:$('ck').value.trim()});$('ck').value='';drawCuti();
+  msg('Cuti ditambahkan ke daftar. Klik "Simpan cuti" agar tersimpan.');
+}
+function hapusCuti(i){CT.splice(i,1);drawCuti()}
+function simpanCuti(){msg('Menyimpan cuti...');api('adminSimpanCuti',{list:CT}).then(function(j){msg(j.pesan)}).catch(gagal)}
+function cutiHari(nama,iso){return CT.some(function(c){return c.nama.toLowerCase()==nama.toLowerCase()&&iso>=c.dari&&iso<=c.sampai})}
+function terapkanCuti(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  var p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),n=0,z=function(v){return('0'+v).slice(-2)};
+  S.rows.forEach(function(r){r.kode=r.kode.map(function(k,d){if(cutiHari(r.nama,y+'-'+z(m+1)+'-'+z(S.hari[d].tgl))){if(k!='C')n++;return 'C'}return k})});
+  dirty=true;gambar();msg(n+' hari cuti diterapkan ke grid '+S.sheet+'. Periksa lalu simpan.');
 }
 function tarikMerah(){msg('Mengambil tanggal merah...');api('adminTarikMerah',{tahun:tahunIni()}).then(function(j){$('mrh').value=j.merahTeks.join('\n');msg(j.pesan)}).catch(gagal)}
 function simpanMerah(){
