@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin Jadwal Kerja</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a5d3a">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--pri:#1a5d3a;--pl:#e8f3ec;--bd:#dfe3e6;--tx:#24312b;--mu:#6b7a72;--bad:#c62828}
 *{box-sizing:border-box}
@@ -84,6 +88,7 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
 </div>
 
 <script>
+if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});
 var SCRIPT_URL='https://script.google.com/macros/s/AKfycbzm8T94NJ4EU1jpk5ZS-ZiXZCnQyoAY44kkH6MBddK6N-vJxx-UfT1QC-MMuI6N9XUJ/exec';
 var BLN=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
 var S=null,R=null,brush='P',down=false,dirty=false,KUNCI='';
