@@ -40,7 +40,7 @@ tr.sum td{background:#fbfcfb;font-weight:600}
 td.low{color:#fff;background:var(--bad)}
 #iss{font-size:12.5px;max-height:150px;overflow:auto;margin:6px 0 0;padding-left:18px}
 .ok{color:var(--pri)}
-textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}</style>
+textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}.k-kosong{background:#fff;border:1px dashed var(--mu)}</style>
 </head>
 <body>
 <h1>Admin Jadwal Kerja</h1>
@@ -51,7 +51,7 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
     <div class="f"><label>Bulan</label><input type="month" id="bln"></div>
     <button onclick="muat()">Muat jadwal</button>
     <button class="o" onclick="buat()">Buat sheet bulan ini</button>
-    <button class="o" onclick="generate()">Terapkan roster</button>
+    <div class="f"><label>Basis siklus</label><select id="basis"><option value="lanjut">Lanjutkan dari bulan lalu</option><option value="mulai">Hitung dari Mulai Siklus</option></select></div><button class="o" onclick="generate()">Terapkan roster</button>
     <button class="o" onclick="salin()">Salin dari bulan lalu</button>
     <button id="bs" onclick="simpan()">Simpan ke sheet</button>
     <button class="o" onclick="ekspor('pdf')">PDF</button>
@@ -123,7 +123,7 @@ function gambar(){
   ['P','M','Off','C'].forEach(function(k){h+='<tr class="sum"><td class="nm">Jumlah '+k+'</td>'+S.hari.map(function(x,d){return '<td id="s'+k+d+'"></td>'}).join('')+'</tr>'});
   $('tb').innerHTML=h;validasi();
 }
-function cat(k){return k=='M'?'M':(k==''||k=='Off'||k=='C')?k||'Off':'P'}
+function cat(k){k=(k||'').toUpperCase();return k==''||k=='OFF'?'Off':k=='M'?'M':(k=='P'||k=='S')?'P':'C'}
 function paint(td){
   if(!td||td.dataset.r==null)return;
   var r=+td.dataset.r,d=+td.dataset.d,k=brush=='Kosong'?'':brush;
@@ -136,27 +136,60 @@ document.addEventListener('mouseup',function(){if(down){down=false;validasi()}})
 window.onbeforeunload=function(){return dirty?'Ada perubahan belum disimpan.':undefined};
 
 
+function offKode(){return S.kodeList.filter(function(k){return k.toUpperCase()=='OFF'})[0]||'Off'}
+function dikenal(c){c=(c||'').toUpperCase();return c=='C'||c=='OFF'||S.kodeList.some(function(k){return k.toUpperCase()==c})}
+function polaArr(ro){
+  var a=[],i,O=offKode();
+  if(ro.tipe=='POLA'){ro.pola.split(',').forEach(function(t){var q=t.trim().split('*'),c=q[0].toUpperCase()=='OFF'?O:q[0];for(i=0;i<(+q[1]||1);i++)a.push(c)});return a}
+  for(var b=0;b<Math.max(ro.blok,1);b++){for(i=0;i<ro.kerja;i++)a.push(ro.kode);for(i=0;i<ro.off;i++)a.push(O)}
+  if(ro.blok>0)for(i=0;i<ro.cuti;i++)a.push('C');
+  return a;
+}
+function cocok(tail,pa){
+  var len=pa.length,W=Math.min(tail.length,len),best=-1,bp=0,bq=0,bn=0;
+  for(var p=0;p<len;p++){
+    var sc=0,ok=0,n=0;
+    for(var i=0;i<W;i++){
+      var c=(tail[tail.length-1-i]||'').toUpperCase(),ref=pa[((p-i)%len+len)%len].toUpperCase();
+      if(!c||!dikenal(c)||(c=='C'&&ref!='C'))continue;
+      n++;if(c==ref){sc+=W-i;ok++}
+    }
+    if(sc>best){best=sc;bp=p;bq=n?ok/n:0;bn=n}
+  }
+  return {p:bp,q:bq,n:bn};
+}
 function generate(){
   if(!S)return msg('Muat jadwal dulu.',true);
-  msg('Mengambil data roster...');
-  api('adminGetRoster').then(function(R){
-    var p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],n=0,z=function(v){return('0'+v).slice(-2)};
+  var lanjut=$('basis').value=='lanjut',pr=namaSheet(-1).n;
+  msg('Mengambil data roster'+(lanjut?' dan jadwal '+pr:'')+'...');
+  Promise.all([api('adminGetRoster'),lanjut?api('adminGetBulan',{sheet:pr}):Promise.resolve(null)]).then(function(x){
+    var R=x[0],by={},p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],fb=[],n=0,z=function(v){return('0'+v).slice(-2)},O=offKode();
+    if(x[1])x[1].rows.forEach(function(r){by[r.nama.toLowerCase()]=r});
     S.rows.forEach(function(r){
       var o=R.orang[r.nama.toLowerCase()],ro=o&&R.roster[o.roster];
-      if(!ro||(ro.tipe=='SIKLUS'&&!o.mulai)){skip.push(r.nama);return}
+      if(!ro){skip.push(r.nama);return}
+      var pa=null,pos0=null;
+      if(ro.tipe!='KALENDER'){
+        pa=polaArr(ro);var len=pa.length;
+        if(lanjut&&by[r.nama.toLowerCase()]){var f=cocok(by[r.nama.toLowerCase()].kode,pa);if(f.n>=3&&f.q>=0.6)pos0=f.p}
+        if(pos0===null){
+          if(!o.mulai){skip.push(r.nama);return}
+          if(lanjut)fb.push(r.nama);
+          var a=o.mulai.split('-');pos0=(Math.round((Date.UTC(y,m,0)-Date.UTC(+a[0],a[1]-1,+a[2]))/864e5)%len+len)%len;
+        }
+      }
       n++;
       r.kode=r.kode.map(function(k,d){
-        if(k=='C')return k;
+        if(k&&(k.toUpperCase()=='C'||!dikenal(k)))return k;
         var tg=S.hari[d].tgl;
-        if(ro.tipe=='KALENDER'){var w=new Date(y,m,tg).getDay();return(w==0||w==6||(ro.merah&&R.merah.indexOf(y+'-'+z(m+1)+'-'+z(tg))>=0))?'Off':ro.kode}
-        var a=o.mulai.split('-'),diff=Math.round((Date.UTC(y,m,tg)-Date.UTC(+a[0],a[1]-1,+a[2]))/864e5),
-            blk=ro.kerja+ro.off,len=ro.blok>0?ro.blok*blk+ro.cuti:blk,pos=((diff%len)+len)%len;
-        if(ro.blok>0&&pos>=ro.blok*blk)return'C';
-        return pos%blk<ro.kerja?ro.kode:'Off';
+        if(!pa){var w=new Date(y,m,tg).getDay();return(w==0||w==6||(ro.merah&&R.merah.indexOf(y+'-'+z(m+1)+'-'+z(tg))>=0))?O:ro.kode}
+        return pa[((pos0+tg)%pa.length+pa.length)%pa.length];
       });
     });
     dirty=true;gambar();
-    msg('Roster diterapkan ke '+n+' karyawan.'+(skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+' Periksa lalu simpan.',skip.length>0);
+    msg('Roster diterapkan ke '+n+' karyawan ('+(lanjut?'melanjutkan siklus dari '+pr:'dihitung dari Mulai Siklus')+').'+
+      (fb.length?' Jadwal bulan lalu tidak cukup cocok, memakai Mulai Siklus: '+fb.join(', ')+'.':'')+
+      (skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+' Periksa lalu simpan.',skip.length>0);
   }).catch(gagal);
 }
 function salin(){
