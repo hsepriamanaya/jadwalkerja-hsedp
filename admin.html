@@ -68,6 +68,18 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
     <span style="font-size:12px;color:var(--mu)">Mulai Siklus = tanggal hari kerja pertama dalam siklus orang itu (LOK tidak perlu).</span></div>
     <div id="rost"></div>
   </details>
+  <details><summary>Kelola sheet bulan ini (hapus karyawan, kosongkan, buat ulang)</summary>
+    <div class="row" style="margin-top:8px">
+      <div class="f"><label>Hapus karyawan dari sheet bulan ini</label><select id="hp"></select></div>
+      <button class="o" onclick="hapusDariSheet()">Hapus dari sheet</button>
+      <button class="o" onclick="sinkron()">Tambahkan karyawan aktif yang belum ada</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="o" onclick="kosongkan()">Kosongkan semua jadwal bulan ini</button>
+      <button class="o" onclick="buatUlang()">Buat ulang sheet dari template</button>
+    </div>
+    <div style="font-size:12px;color:var(--mu);margin-top:6px">Kosongkan: daftar karyawan tetap, hanya kode shift dan cuti yang dihapus (lalu klik Terapkan roster). Buat ulang: daftar karyawan diambil lagi dari Master Karyawan yang Aktif; sheet lama disimpan tersembunyi sebagai cadangan.</div>
+  </details>
   <details><summary>Aturan validasi</summary>
     <div class="row" style="margin-top:8px">
       <div class="f"><label>Min orang shift P/S</label><input type="number" id="minP" value="3" min="0"></div>
@@ -113,7 +125,7 @@ function muat(hint){
   msg('Memuat...');
   var s=namaSheet();
   api('adminGetBulan',{sheet:s.n}).then(function(d){S=d;dirty=false;
-    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});return muatCtx().then(function(){pal();gambar();msg(typeof hint=='string'?hint:'Jadwal '+d.sheet+' dimuat.')})}).catch(function(e){
+    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});return muatCtx().then(function(){isiHapus();pal();gambar();msg(typeof hint=='string'?hint:'Jadwal '+d.sheet+' dimuat.')})}).catch(function(e){
     if(/belum ada/.test(e.message)&&confirm('Sheet "'+s.n+'" belum ada. Buat sekarang dari template dengan karyawan aktif?')){mulaiBuat(s);return}
     gagal(e)});
 }
@@ -299,6 +311,24 @@ function terapkanCuti(){
   var p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),n=0,z=function(v){return('0'+v).slice(-2)};
   S.rows.forEach(function(r){r.kode=r.kode.map(function(k,d){if(cutiHari(r.nama,y+'-'+z(m+1)+'-'+z(S.hari[d].tgl))){if(k!='C')n++;return 'C'}return k})});
   dirty=true;gambar();msg(n+' hari cuti diterapkan ke grid '+S.sheet+'. Periksa lalu simpan.');
+}
+function isiHapus(){$('hp').innerHTML=S.rows.map(function(r){return '<option>'+esc(r.nama)+'</option>'}).join('')}
+function hapusDariSheet(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  var n=$('hp').value;if(!n)return;
+  if(!confirm('Hapus "'+n+'" dari sheet '+S.sheet+'? Seluruh jadwalnya di bulan ini ikut terhapus.'))return;
+  if(dirty&&!confirm('Ada perubahan di grid yang belum disimpan dan akan hilang. Lanjut?'))return;
+  msg('Menghapus '+n+'...');api('adminHapusKaryawanSheet',{sheet:S.sheet,nama:n}).then(function(j){muat(j.pesan)}).catch(gagal);
+}
+function kosongkan(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  if(!confirm('Kosongkan SEMUA kode shift dan cuti di sheet '+S.sheet+'? Daftar karyawan tetap ada.'))return;
+  msg('Mengosongkan jadwal...');api('adminKosongkanJadwal',{sheet:S.sheet}).then(function(j){muat(j.pesan+' Klik "Terapkan roster" untuk mengisi ulang.')}).catch(gagal);
+}
+function buatUlang(){
+  var s=namaSheet();
+  if(!confirm('Buat ulang sheet "'+s.n+'" dari template?\n\nSheet lama tidak dihapus, disimpan tersembunyi sebagai cadangan. Daftar karyawan diambil ulang dari Master Karyawan (yang Aktif) dan jadwal kosong.'))return;
+  msg('Membuat ulang sheet...');api('adminBuatUlangSheet',{tahun:s.y,bulan:s.m}).then(function(j){muat(j.pesan)}).catch(gagal);
 }
 function tarikMerah(){msg('Mengambil tanggal merah...');api('adminTarikMerah',{tahun:tahunIni()}).then(function(j){$('mrh').value=j.merahTeks.join('\n');msg(j.pesan)}).catch(gagal)}
 function simpanMerah(){
