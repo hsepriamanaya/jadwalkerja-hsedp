@@ -40,9 +40,10 @@ tr.sum td{background:#fbfcfb;font-weight:600}
 td.low{color:#fff;background:var(--bad)}
 #iss{font-size:12.5px;max-height:150px;overflow:auto;margin:6px 0 0;padding-left:18px}
 .ok{color:var(--pri)}
-textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}.k-kosong{background:#fff;border:1px dashed var(--mu)}</style>
+textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}.k-kosong{background:#fff;border:1px dashed var(--mu)}#tt{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:90vw;background:#1a5d3a;color:#fff;padding:10px 16px;border-radius:8px;font-size:13.5px;z-index:99;box-shadow:0 4px 14px rgba(0,0,0,.25)}#tt.e{background:#c62828}</style>
 </head>
 <body>
+<div id="tt"></div>
 <h1>Admin Jadwal Kerja</h1>
 <div class="sub">Atur jadwal bulanan: isi manual, terapkan roster tiap karyawan, atau salin dari bulan lalu.</div>
 
@@ -89,7 +90,8 @@ var S=null,R=null,brush='P',down=false,dirty=false,KUNCI='';
 try{KUNCI=localStorage.getItem('kunciAdmin')||''}catch(e){}
 var $=function(i){return document.getElementById(i)};
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function msg(t,e){var s=$('st');s.className=e?'err':'';s.textContent=t}
+var tmr;function msg(t,e){var s=$('st');s.className=e?'err':'';s.textContent=t;var o=$('tt');o.textContent=t;o.className=e?'e':'';o.style.display='block';clearTimeout(tmr);tmr=setTimeout(function(){o.style.display='none'},e?9000:4500)}
+function tahunIni(){return +$('bln').value.split('-')[0]}
 function busy(b){$('bs').disabled=b}
 function namaSheet(off){var v=$('bln').value.split('-'),d=new Date(+v[0],+v[1]-1+(off||0),1);return {n:BLN[d.getMonth()]+' '+d.getFullYear(),y:d.getFullYear(),m:d.getMonth()}}
 var d0=new Date();$('bln').value=d0.getFullYear()+'-'+('0'+(d0.getMonth()+1)).slice(-2);
@@ -102,14 +104,21 @@ function api(action,data){
       return j});
 }
 function gagal(e){busy(false);msg(e.message,true)}
-function muat(){
+function muat(hint){
   msg('Memuat...');
-  api('adminGetBulan',{sheet:namaSheet().n}).then(function(d){S=d;dirty=false;
-    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});pal();gambar();msg('Jadwal '+d.sheet+' dimuat.')}).catch(gagal);
+  var s=namaSheet();
+  api('adminGetBulan',{sheet:s.n}).then(function(d){S=d;dirty=false;
+    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});pal();gambar();msg(typeof hint=='string'?hint:'Jadwal '+d.sheet+' dimuat.')}).catch(function(e){
+    if(/belum ada/.test(e.message)&&confirm('Sheet "'+s.n+'" belum ada. Buat sekarang dari template dengan karyawan aktif?')){mulaiBuat(s);return}
+    gagal(e)});
 }
 function buat(){
   var s=namaSheet();if(!confirm('Buat sheet "'+s.n+'" dari template?'))return;
-  msg('Membuat sheet...');api('adminBuatSheet',{tahun:s.y,bulan:s.m}).then(muat).catch(gagal);
+  mulaiBuat(s);
+}
+function mulaiBuat(s){
+  msg('Membuat sheet '+s.n+'...');
+  api('adminBuatSheet',{tahun:s.y,bulan:s.m}).then(function(){muat('Sheet '+s.n+' dibuat. Klik "Terapkan roster" untuk mengisi jadwalnya, lalu simpan.')}).catch(gagal);
 }
 function pal(){
   $('pal').innerHTML='<span style="font-size:12px;color:var(--mu)">Kuas:</span>'+S.kodeList.concat(['Kosong']).map(function(k){
@@ -162,7 +171,7 @@ function generate(){
   if(!S)return msg('Muat jadwal dulu.',true);
   var lanjut=$('basis').value=='lanjut',pr=namaSheet(-1).n;
   msg('Mengambil data roster'+(lanjut?' dan jadwal '+pr:'')+'...');
-  Promise.all([api('adminGetRoster'),lanjut?api('adminGetBulan',{sheet:pr}):Promise.resolve(null)]).then(function(x){
+  Promise.all([api('adminGetRoster',{tahun:+S.sheet.split(' ')[1]}),lanjut?api('adminGetBulan',{sheet:pr}):Promise.resolve(null)]).then(function(x){
     var R=x[0],by={},p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],fb=[],n=0,z=function(v){return('0'+v).slice(-2)},O=offKode();
     if(x[1])x[1].rows.forEach(function(r){by[r.nama.toLowerCase()]=r});
     S.rows.forEach(function(r){
@@ -189,7 +198,7 @@ function generate(){
     dirty=true;gambar();
     msg('Roster diterapkan ke '+n+' karyawan ('+(lanjut?'melanjutkan siklus dari '+pr:'dihitung dari Mulai Siklus')+').'+
       (fb.length?' Jadwal bulan lalu tidak cukup cocok, memakai Mulai Siklus: '+fb.join(', ')+'.':'')+
-      (skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+' Periksa lalu simpan.',skip.length>0);
+      (skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+(R.peringatan?' '+R.peringatan:'')+' Periksa lalu simpan.',skip.length>0||!!R.peringatan);
   }).catch(gagal);
 }
 function salin(){
@@ -218,22 +227,23 @@ function ekspor(f){
 }
 function bukaRoster(){
   msg('Memuat roster...');
-  api('adminGetRoster').then(function(d){
+  api('adminGetRoster',{tahun:tahunIni()}).then(function(d){
     R=d;var opt=Object.keys(d.roster);
     $('rost').innerHTML='<table class="rt"><tr><th style="text-align:left">Nama</th><th style="text-align:left">Jabatan</th><th>Roster</th><th>Mulai Siklus</th></tr>'+
       d.karyawan.map(function(k,i){return '<tr><td>'+esc(k.nama)+'</td><td>'+esc(k.jabatan)+'</td><td><select id="rs'+i+'"><option value=""></option>'+
         opt.map(function(o){return '<option'+(o==k.roster?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select></td><td><input type="date" id="rm'+i+'" value="'+k.mulai+'"></td></tr>'}).join('')+
       '</table><div style="margin:10px 0"><button onclick="simpanRoster()">Simpan roster karyawan</button></div>'+
-      '<div class="f"><label>Tanggal merah (satu per baris, format 2026-12-25)</label><textarea id="mrh">'+d.merah.join('\n')+'</textarea></div>'+
-      '<div style="margin-top:8px"><button onclick="simpanMerah()">Simpan tanggal merah</button></div>';
-    msg('Data roster dimuat.');
+      '<div class="f"><label>Tanggal merah, satu per baris: 2026-12-25 Nama libur (terisi otomatis, boleh diedit)</label><textarea id="mrh">'+d.merahTeks.join('\n')+'</textarea></div>'+
+      '<div style="margin-top:8px"><button onclick="simpanMerah()">Simpan tanggal merah</button> <button class="o" onclick="tarikMerah()">Tarik otomatis dari internet</button></div>';
+    msg(d.peringatan||'Data roster dimuat.',!!d.peringatan);
   }).catch(gagal);
 }
 function simpanRoster(){
-  api('adminSimpanRoster',{list:R.karyawan.map(function(k,i){return {nama:k.nama,roster:$('rs'+i).value,mulai:$('rm'+i).value}})}).then(function(j){msg(j.pesan)}).catch(gagal);
+  msg('Menyimpan roster...');api('adminSimpanRoster',{list:R.karyawan.map(function(k,i){return {nama:k.nama,roster:$('rs'+i).value,mulai:$('rm'+i).value}})}).then(function(j){msg(j.pesan)}).catch(gagal);
 }
+function tarikMerah(){msg('Mengambil tanggal merah...');api('adminTarikMerah',{tahun:tahunIni()}).then(function(j){$('mrh').value=j.merahTeks.join('\n');msg(j.pesan)}).catch(gagal)}
 function simpanMerah(){
-  api('adminSimpanMerah',{list:$('mrh').value.split('\n').map(function(s){return s.trim()}).filter(Boolean)}).then(function(j){msg(j.pesan)}).catch(gagal);
+  msg('Menyimpan tanggal merah...');api('adminSimpanMerah',{list:$('mrh').value.split('\n').map(function(s){return s.trim()}).filter(Boolean)}).then(function(j){msg(j.pesan)}).catch(gagal);
 }
 
 function validasi(){
