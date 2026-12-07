@@ -278,10 +278,13 @@ window.onbeforeunload=function(){return dirty?'Ada perubahan belum disimpan.':un
 function offKode(){return S.kodeList.filter(function(k){return k.toUpperCase()=='OFF'})[0]||'Off'}
 function dikenal(c){c=(c||'').toUpperCase();return c=='C'||c=='OFF'||S.kodeList.some(function(k){return k.toUpperCase()==c})}
 function polaArr(ro){
-  var a=[],i,O=offKode();
+  var a=[],i,per,O=offKode();
   if(ro.tipe=='POLA'){ro.pola.split(',').forEach(function(t){var q=t.trim().split('*'),c=q[0].toUpperCase()=='OFF'?O:q[0];for(i=0;i<(+q[1]||1);i++)a.push(c)});return a}
-  for(var b=0;b<Math.max(ro.blok,1);b++){for(i=0;i<ro.kerja;i++)a.push(ro.kode);for(i=0;i<ro.off;i++)a.push(O)}
-  if(ro.blok>0)for(i=0;i<ro.cuti;i++)a.push('C');
+  var blk=ro.kerja+ro.off;
+  if(ro.blok>0){
+    for(i=0,per=Math.round(ro.blok*blk);i<per;i++)a.push((i+1)%blk==0?O:ro.kode);
+    for(i=0;i<ro.cuti;i++)a.push('C');
+  }else{for(i=0;i<ro.kerja;i++)a.push(ro.kode);for(i=0;i<ro.off;i++)a.push(O)}
   return a;
 }
 function cocok(tail,pa){
