@@ -40,7 +40,7 @@ tr.sum td{background:#fbfcfb;font-weight:600}
 td.low{color:#fff;background:var(--bad)}
 #iss{font-size:12.5px;max-height:150px;overflow:auto;margin:6px 0 0;padding-left:18px}
 .ok{color:var(--pri)}
-textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}.k-kosong{background:#fff;border:1px dashed var(--mu)}#tt{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:90vw;background:#1a5d3a;color:#fff;padding:10px 16px;border-radius:8px;font-size:13.5px;z-index:99;box-shadow:0 4px 14px rgba(0,0,0,.25)}#tt.e{background:#c62828}</style>
+textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}.k-kosong{background:#fff;border:1px dashed var(--mu)}#tt{display:none;position:fixed;left:50%;bottom:22px;transform:translateX(-50%);max-width:90vw;background:#1a5d3a;color:#fff;padding:10px 16px;border-radius:8px;font-size:13.5px;z-index:99;box-shadow:0 4px 14px rgba(0,0,0,.25)}#tt.e{background:#c62828}.ctx{opacity:.6;cursor:default}th.ctx{background:#eceeef;color:var(--mu)}.sep{border-left:3px solid var(--pri)}tr.h1 th{height:24px;font-size:12px}tr.h2 th{top:24px}</style>
 </head>
 <body>
 <div id="tt"></div>
@@ -52,7 +52,7 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
     <div class="f"><label>Bulan</label><input type="month" id="bln"></div>
     <button onclick="muat()">Muat jadwal</button>
     <button class="o" onclick="buat()">Buat sheet bulan ini</button>
-    <div class="f"><label>Basis siklus</label><select id="basis"><option value="lanjut">Lanjutkan dari bulan lalu</option><option value="mulai">Hitung dari Mulai Siklus</option></select></div><button class="o" onclick="generate()">Terapkan roster</button>
+    <div class="f"><label>Tampilkan bulan sekitar</label><select id="ctx" onchange="if(S)gambar()"><option value="0">Hanya bulan ini</option><option value="7" selected>7 hari sebelum/sesudah</option><option value="14">14 hari sebelum/sesudah</option><option value="99">Bulan penuh</option></select></div><div class="f"><label>Basis siklus</label><select id="basis"><option value="lanjut">Lanjutkan dari bulan lalu</option><option value="mulai">Hitung dari Mulai Siklus</option></select></div><button class="o" onclick="generate()">Terapkan roster</button>
     <button class="o" onclick="salin()">Salin dari bulan lalu</button>
     <button id="bs" onclick="simpan()">Simpan ke sheet</button>
     <button class="o" onclick="ekspor('pdf')">PDF</button>
@@ -108,9 +108,13 @@ function muat(hint){
   msg('Memuat...');
   var s=namaSheet();
   api('adminGetBulan',{sheet:s.n}).then(function(d){S=d;dirty=false;
-    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});pal();gambar();msg(typeof hint=='string'?hint:'Jadwal '+d.sheet+' dimuat.')}).catch(function(e){
+    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});return muatCtx().then(function(){pal();gambar();msg(typeof hint=='string'?hint:'Jadwal '+d.sheet+' dimuat.')})}).catch(function(e){
     if(/belum ada/.test(e.message)&&confirm('Sheet "'+s.n+'" belum ada. Buat sekarang dari template dengan karyawan aktif?')){mulaiBuat(s);return}
     gagal(e)});
+}
+function muatCtx(){
+  var f=function(n){return api('adminGetBulan',{sheet:n}).then(function(d){var by={};d.rows.forEach(function(r){by[r.nama.toLowerCase()]=r.kode});return {sheet:n,hari:d.hari,by:by}}).catch(function(){return null})};
+  return Promise.all([f(namaSheet(-1).n),f(namaSheet(1).n)]).then(function(x){S.ctx={prev:x[0],next:x[1]}});
 }
 function buat(){
   var s=namaSheet();if(!confirm('Buat sheet "'+s.n+'" dari template?'))return;
@@ -124,12 +128,25 @@ function pal(){
   $('pal').innerHTML='<span style="font-size:12px;color:var(--mu)">Kuas:</span>'+S.kodeList.concat(['Kosong']).map(function(k){
     return '<button class="k-'+k.toLowerCase()+(k==brush?' on':'')+'" onclick="brush=\''+k+'\';pal()">'+esc(k)+'</button>'}).join('');
 }
+function kc(k){var u=(k||'').toLowerCase();return /^(p|m|s|off|c)$/.test(u)?'k-'+u:(u?'k-c':'')}
 function gambar(){
-  var h='<tr><th class="nm">Nama</th>'+S.hari.map(function(x){return '<th class="'+(x.hari=='Minggu'?'sun':'')+'">'+x.tgl+'<br><small>'+x.hari.slice(0,3)+'</small></th>'}).join('')+'</tr>';
-  S.rows.forEach(function(r,i){
-    h+='<tr><td class="nm" title="'+esc(r.jabatan)+'">'+esc(r.nama)+'</td>'+r.kode.map(function(k,d){return '<td class="c k-'+k.toLowerCase()+'" data-r="'+i+'" data-d="'+d+'">'+esc(k)+'</td>'}).join('')+'</tr>';
+  var n=+$('ctx').value,P=S.ctx&&S.ctx.prev,N=S.ctx&&S.ctx.next,D=S.hari.length,i,j;
+  var pi=P&&n?Math.max(0,P.hari.length-n):0,pn=P&&n?P.hari.length-pi:0,nn=N&&n?Math.min(n,N.hari.length):0;
+  var th=function(x,c){return '<th class="'+c+(x.hari=='Minggu'?' sun':'')+'">'+x.tgl+'<br><small>'+x.hari.slice(0,3)+'</small></th>'};
+  var h='<tr class="h1"><th class="nm" rowspan="2">Nama</th>'+(pn?'<th class="ctx" colspan="'+pn+'">'+P.sheet+' (referensi)</th>':'')+'<th class="sep" colspan="'+D+'">'+S.sheet+'</th>'+(nn?'<th class="ctx sep" colspan="'+nn+'">'+N.sheet+' (referensi)</th>':'')+'</tr><tr class="h2">';
+  for(i=pi;i<pi+pn;i++)h+=th(P.hari[i],'ctx');
+  S.hari.forEach(function(x,d){h+=th(x,d==0?'sep':'')});
+  for(i=0;i<nn;i++)h+=th(N.hari[i],i==0?'ctx sep':'ctx');
+  h+='</tr>';
+  S.rows.forEach(function(r,ri){
+    var key=r.nama.toLowerCase(),pk=P&&P.by[key],nk=N&&N.by[key];
+    h+='<tr><td class="nm" title="'+esc(r.jabatan)+'">'+esc(r.nama)+'</td>';
+    for(j=pi;j<pi+pn;j++){var a=pk?pk[j]||'':'';h+='<td class="ctx '+kc(a)+'">'+esc(a)+'</td>'}
+    h+=r.kode.map(function(k,d){return '<td class="c '+kc(k)+(d==0?' sep':'')+'" data-r="'+ri+'" data-d="'+d+'">'+esc(k)+'</td>'}).join('');
+    for(j=0;j<nn;j++){var z=nk?nk[j]||'':'';h+='<td class="ctx '+kc(z)+(j==0?' sep':'')+'">'+esc(z)+'</td>'}
+    h+='</tr>';
   });
-  ['P','M','Off','C'].forEach(function(k){h+='<tr class="sum"><td class="nm">Jumlah '+k+'</td>'+S.hari.map(function(x,d){return '<td id="s'+k+d+'"></td>'}).join('')+'</tr>'});
+  ['P','M','Off','C'].forEach(function(k){h+='<tr class="sum"><td class="nm">Jumlah '+k+'</td>'+(pn?'<td class="ctx" colspan="'+pn+'"></td>':'')+S.hari.map(function(x,d){return '<td id="s'+k+d+'"'+(d==0?' class="sep"':'')+'></td>'}).join('')+(nn?'<td class="ctx sep" colspan="'+nn+'"></td>':'')+'</tr>'});
   $('tb').innerHTML=h;validasi();
 }
 function cat(k){k=(k||'').toUpperCase();return k==''||k=='OFF'?'Off':k=='M'?'M':(k=='P'||k=='S')?'P':'C'}
@@ -137,7 +154,7 @@ function paint(td){
   if(!td||td.dataset.r==null)return;
   var r=+td.dataset.r,d=+td.dataset.d,k=brush=='Kosong'?'':brush;
   if(S.rows[r].kode[d]===k)return;
-  S.rows[r].kode[d]=k;td.className='c k-'+k.toLowerCase();td.textContent=k;dirty=true;
+  S.rows[r].kode[d]=k;td.className='c '+kc(k)+(d==0?' sep':'');td.textContent=k;dirty=true;
 }
 $('tb').addEventListener('mousedown',function(e){down=true;paint(e.target.closest('td'));e.preventDefault()});
 $('tb').addEventListener('mouseover',function(e){if(down)paint(e.target.closest('td'))});
@@ -261,13 +278,14 @@ function validasi(){
     if(n.C>maxC)iss.push('Tgl '+tg+': '+n.C+' orang cuti bersamaan (maks '+maxC+')');
   }
   S.rows.forEach(function(r,i){
-    var m=0,k=0;
+    var m=0,k=0,last='Off',pk=S.ctx&&S.ctx.prev&&S.ctx.prev.by[r.nama.toLowerCase()];
+    if(pk)for(var q=0;q<pk.length;q++){var c0=cat(pk[q]);m=c0=='M'?m+1:0;k=(c0=='P'||c0=='M')?k+1:0;last=c0}
     for(var d=0;d<D;d++){
       var c=cat(r.kode[d]);
       m=c=='M'?m+1:0;k=(c=='P'||c=='M')?k+1:0;
       if(m==maxM+1){iss.push(r.nama+': shift M lebih dari '+maxM+' hari beruntun (tgl '+S.hari[d].tgl+')');mark(i,d)}
       if(k==maxK+1){iss.push(r.nama+': kerja lebih dari '+maxK+' hari beruntun (tgl '+S.hari[d].tgl+')');mark(i,d)}
-      if(d>0&&cat(r.kode[d-1])=='M'&&c=='P'){iss.push(r.nama+': M langsung ke P tanpa istirahat (tgl '+S.hari[d].tgl+')');mark(i,d)}
+      if((d>0?cat(r.kode[d-1]):last)=='M'&&c=='P'){iss.push(r.nama+': M langsung ke P tanpa istirahat (tgl '+S.hari[d].tgl+')');mark(i,d)}
     }
   });
   $('vs').innerHTML=iss.length?'<b class="err">'+iss.length+' temuan</b>':'<b class="ok">Semua aturan terpenuhi.</b>';
