@@ -63,8 +63,8 @@ textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);b
     <button class="o" onclick="ekspor('xlsx')">Excel</button>
   </div>
   <div id="st"></div>
-  <details><summary>Roster tiap karyawan &amp; tanggal merah</summary>
-    <div style="margin:8px 0"><button class="o" onclick="bukaRoster()">Muat data roster</button>
+  <details><summary>Karyawan, roster &amp; tanggal merah</summary>
+    <div style="margin:8px 0"><button class="o" onclick="bukaRoster()">Muat data karyawan</button>
     <span style="font-size:12px;color:var(--mu)">Mulai Siklus = tanggal hari kerja pertama dalam siklus orang itu (LOK tidak perlu).</span></div>
     <div id="rost"></div>
   </details>
@@ -177,17 +177,17 @@ function polaArr(ro){
   return a;
 }
 function cocok(tail,pa){
-  var len=pa.length,W=Math.min(tail.length,len),best=-1,bp=0,bq=0,bn=0;
+  var len=pa.length,W=Math.min(tail.length,len),best=-1,bp=0,bq=0,bn=0,bqr=0;
   for(var p=0;p<len;p++){
-    var sc=0,ok=0,n=0;
+    var sc=0,ok=0,n=0,rok=0,rn=0;
     for(var i=0;i<W;i++){
       var c=(tail[tail.length-1-i]||'').toUpperCase(),ref=pa[((p-i)%len+len)%len].toUpperCase();
       if(!c||!dikenal(c)||(c=='C'&&ref!='C'))continue;
-      n++;if(c==ref){sc+=W-i;ok++}
+      n++;if(i<7)rn++;if(c==ref){sc+=W-i;ok++;if(i<7)rok++}
     }
-    if(sc>best){best=sc;bp=p;bq=n?ok/n:0;bn=n}
+    if(sc>best){best=sc;bp=p;bq=n?ok/n:0;bn=n;bqr=rn>=3?rok/rn:0}
   }
-  return {p:bp,q:bq,n:bn};
+  return {p:bp,q:bq,n:bn,qr:bqr};
 }
 function generate(){
   if(!S)return msg('Muat jadwal dulu.',true);
@@ -202,7 +202,7 @@ function generate(){
       var pa=null,pos0=null;
       if(ro.tipe!='KALENDER'){
         pa=polaArr(ro);var len=pa.length;
-        if(lanjut&&by[r.nama.toLowerCase()]){var f=cocok(by[r.nama.toLowerCase()].kode,pa);if(f.n>=3&&f.q>=0.6)pos0=f.p}
+        if(lanjut&&by[r.nama.toLowerCase()]){var f=cocok(by[r.nama.toLowerCase()].kode,pa);if(f.n>=3&&(f.q>=0.6||f.qr>=0.85))pos0=f.p}
         if(pos0===null){
           if(!o.mulai){skip.push(r.nama);return}
           if(lanjut)fb.push(r.nama);
@@ -248,20 +248,32 @@ function ekspor(f){
   }).catch(gagal);
 }
 function bukaRoster(){
-  msg('Memuat roster...');
+  msg('Memuat data karyawan...');
   api('adminGetRoster',{tahun:tahunIni()}).then(function(d){
     R=d;var opt=Object.keys(d.roster);
-    $('rost').innerHTML='<table class="rt"><tr><th style="text-align:left">Nama</th><th style="text-align:left">Jabatan</th><th>Roster</th><th>Mulai Siklus</th></tr>'+
-      d.karyawan.map(function(k,i){return '<tr><td>'+esc(k.nama)+'</td><td>'+esc(k.jabatan)+'</td><td><select id="rs'+i+'"><option value=""></option>'+
-        opt.map(function(o){return '<option'+(o==k.roster?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select></td><td><input type="date" id="rm'+i+'" value="'+k.mulai+'"></td></tr>'}).join('')+
-      '</table><div style="margin:10px 0"><button onclick="simpanRoster()">Simpan roster karyawan</button></div>'+
+    var sel=function(id,v){return '<select id="'+id+'"><option value=""></option>'+opt.map(function(o){return '<option'+(o==v?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select>'};
+    $('rost').innerHTML='<table class="rt"><tr><th>Nama</th><th>Jabatan</th><th>Status</th><th>Roster</th><th>Mulai Siklus</th></tr>'+
+      d.karyawan.map(function(k,i){return '<tr><td>'+esc(k.nama)+'</td><td><input id="rj'+i+'" value="'+esc(k.jabatan)+'"></td><td><select id="rt'+i+'"><option'+(k.status!='Non-Aktif'?' selected':'')+'>Aktif</option><option'+(k.status=='Non-Aktif'?' selected':'')+'>Non-Aktif</option></select></td><td>'+sel('rs'+i,k.roster)+'</td><td><input type="date" id="rm'+i+'" value="'+k.mulai+'"></td></tr>'}).join('')+
+      '<tr><td><input id="nn" placeholder="+ nama karyawan baru"></td><td><input id="nj" placeholder="Jabatan"></td><td>Aktif</td><td>'+sel('nr','')+'</td><td><input type="date" id="nm"></td></tr></table>'+
+      '<div style="margin:10px 0"><button onclick="simpanRoster()">Simpan data karyawan</button> <button class="o" onclick="sinkron()">Tambahkan karyawan aktif yang belum ada ke sheet bulan ini</button></div>'+
+      '<div style="font-size:12px;color:var(--mu);margin-bottom:10px">Resign: ubah Status ke Non-Aktif (riwayat di bulan lama tetap ada, bulan baru tidak memuatnya). Karyawan baru: isi baris paling bawah lalu simpan.</div>'+
       '<div class="f"><label>Tanggal merah, satu per baris: 2026-12-25 Nama libur (terisi otomatis, boleh diedit)</label><textarea id="mrh">'+d.merahTeks.join('\n')+'</textarea></div>'+
       '<div style="margin-top:8px"><button onclick="simpanMerah()">Simpan tanggal merah</button> <button class="o" onclick="tarikMerah()">Tarik otomatis dari internet</button></div>';
-    msg(d.peringatan||'Data roster dimuat.',!!d.peringatan);
+    msg(d.peringatan||'Data karyawan dimuat.',!!d.peringatan);
   }).catch(gagal);
 }
 function simpanRoster(){
-  msg('Menyimpan roster...');api('adminSimpanRoster',{list:R.karyawan.map(function(k,i){return {nama:k.nama,roster:$('rs'+i).value,mulai:$('rm'+i).value}})}).then(function(j){msg(j.pesan)}).catch(gagal);
+  var l=R.karyawan.map(function(k,i){return {nama:k.nama,jabatan:$('rj'+i).value.trim(),status:$('rt'+i).value,roster:$('rs'+i).value,mulai:$('rm'+i).value}});
+  var nn=$('nn').value.trim();
+  if(nn)l.push({baru:true,nama:nn,jabatan:$('nj').value.trim(),roster:$('nr').value,mulai:$('nm').value});
+  msg('Menyimpan data karyawan...');
+  api('adminSimpanKaryawan',{list:l}).then(function(j){msg(j.pesan);bukaRoster()}).catch(gagal);
+}
+function sinkron(){
+  if(!S)return msg('Muat jadwal dulu.',true);
+  if(dirty&&!confirm('Ada perubahan di grid yang belum disimpan dan akan hilang saat dimuat ulang. Lanjut?'))return;
+  msg('Menambahkan karyawan ke '+S.sheet+'...');
+  api('adminSinkronSheet',{sheet:S.sheet}).then(function(j){muat(j.pesan)}).catch(gagal);
 }
 function tarikMerah(){msg('Mengambil tanggal merah...');api('adminTarikMerah',{tahun:tahunIni()}).then(function(j){$('mrh').value=j.merahTeks.join('\n');msg(j.pesan)}).catch(gagal)}
 function simpanMerah(){
