@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html>
 <head>
-<base target="_top">
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin Jadwal Kerja</title>
 <style>
 :root{--pri:#1a5d3a;--pl:#e8f3ec;--bd:#dfe3e6;--tx:#24312b;--mu:#6b7a72;--bad:#c62828}
 *{box-sizing:border-box}
@@ -39,30 +40,34 @@ tr.sum td{background:#fbfcfb;font-weight:600}
 td.low{color:#fff;background:var(--bad)}
 #iss{font-size:12.5px;max-height:150px;overflow:auto;margin:6px 0 0;padding-left:18px}
 .ok{color:var(--pri)}
-</style>
+textarea{width:100%;min-height:90px;padding:7px 9px;border:1px solid var(--bd);border-radius:6px;font:13px monospace}select{padding:6px;border:1px solid var(--bd);border-radius:6px}.rt td{padding:3px 6px;text-align:left}.rt{width:100%}</style>
 </head>
 <body>
 <h1>Admin Jadwal Kerja</h1>
-<div class="sub">Atur jadwal bulanan: isi manual, buat dari pola, atau salin dari bulan lalu.</div>
+<div class="sub">Atur jadwal bulanan: isi manual, terapkan roster tiap karyawan, atau salin dari bulan lalu.</div>
 
 <div class="card">
   <div class="row">
     <div class="f"><label>Bulan</label><input type="month" id="bln"></div>
     <button onclick="muat()">Muat jadwal</button>
     <button class="o" onclick="buat()">Buat sheet bulan ini</button>
+    <button class="o" onclick="generate()">Terapkan roster</button>
     <button class="o" onclick="salin()">Salin dari bulan lalu</button>
     <button id="bs" onclick="simpan()">Simpan ke sheet</button>
     <button class="o" onclick="ekspor('pdf')">PDF</button>
     <button class="o" onclick="ekspor('xlsx')">Excel</button>
   </div>
   <div id="st"></div>
-  <div class="row" style="margin:8px 0"><button class="o" onclick="generate()">Terapkan roster tiap karyawan</button>
-    <span style="font-size:12px;color:var(--mu)">Memakai sheet Master Roster, kolom Roster dan Mulai Siklus di Master Karyawan. Cuti (C) yang sudah ada dipertahankan.</span></div>
+  <details><summary>Roster tiap karyawan &amp; tanggal merah</summary>
+    <div style="margin:8px 0"><button class="o" onclick="bukaRoster()">Muat data roster</button>
+    <span style="font-size:12px;color:var(--mu)">Mulai Siklus = tanggal hari kerja pertama dalam siklus orang itu (LOK tidak perlu).</span></div>
+    <div id="rost"></div>
+  </details>
   <details><summary>Aturan validasi</summary>
     <div class="row" style="margin-top:8px">
       <div class="f"><label>Min orang shift P/S</label><input type="number" id="minP" value="3" min="0"></div>
       <div class="f"><label>Min orang shift M</label><input type="number" id="minM" value="3" min="0"></div>
-      <div class="f"><label>Maks M beruntun</label><input type="number" id="maxM" value="4" min="1"></div>
+      <div class="f"><label>Maks M beruntun</label><input type="number" id="maxM" value="14" min="1"></div>
       <div class="f"><label>Maks hari kerja beruntun</label><input type="number" id="maxK" value="13" min="1"></div>
       <div class="f"><label>Maks cuti bersamaan</label><input type="number" id="maxC" value="99" min="0"></div>
       <button class="o" onclick="validasi()">Periksa</button>
@@ -78,24 +83,33 @@ td.low{color:#fff;background:var(--bad)}
 </div>
 
 <script>
+var SCRIPT_URL='https://script.google.com/macros/s/AKfycbzm8T94NJ4EU1jpk5ZS-ZiXZCnQyoAY44kkH6MBddK6N-vJxx-UfT1QC-MMuI6N9XUJ/exec';
 var BLN=['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
-var S=null, brush='P', down=false, dirty=false;
+var S=null,R=null,brush='P',down=false,dirty=false,KUNCI='';
+try{KUNCI=localStorage.getItem('kunciAdmin')||''}catch(e){}
 var $=function(i){return document.getElementById(i)};
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function msg(t,e){var s=$('st');s.className=e?'err':'';s.textContent=t}
-function busy(b){['bs'].forEach(function(i){$(i).disabled=b})}
+function busy(b){$('bs').disabled=b}
 function namaSheet(off){var v=$('bln').value.split('-'),d=new Date(+v[0],+v[1]-1+(off||0),1);return {n:BLN[d.getMonth()]+' '+d.getFullYear(),y:d.getFullYear(),m:d.getMonth()}}
 var d0=new Date();$('bln').value=d0.getFullYear()+'-'+('0'+(d0.getMonth()+1)).slice(-2);
 
+function api(action,data){
+  if(!KUNCI){KUNCI=prompt('Masukkan kunci admin:')||'';try{localStorage.setItem('kunciAdmin',KUNCI)}catch(e){}}
+  return fetch(SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:action,kunci:KUNCI},data||{}))})
+    .then(function(r){return r.json()}).then(function(j){
+      if(j&&j.error){if(/Kunci/.test(j.error)){KUNCI='';try{localStorage.removeItem('kunciAdmin')}catch(e){}}throw new Error(j.error)}
+      return j});
+}
 function gagal(e){busy(false);msg(e.message,true)}
 function muat(){
   msg('Memuat...');
-  google.script.run.withSuccessHandler(function(d){S=d;dirty=false;if(S.kodeList.indexOf('Off')<0)S.kodeList.push('Off');if(S.kodeList.indexOf('C')<0)S.kodeList.push('C');pal();gambar();msg('Jadwal '+d.sheet+' dimuat.')}).withFailureHandler(gagal).adminGetBulan(namaSheet().n);
+  api('adminGetBulan',{sheet:namaSheet().n}).then(function(d){S=d;dirty=false;
+    ['Off','C'].forEach(function(k){if(S.kodeList.indexOf(k)<0)S.kodeList.push(k)});pal();gambar();msg('Jadwal '+d.sheet+' dimuat.')}).catch(gagal);
 }
 function buat(){
   var s=namaSheet();if(!confirm('Buat sheet "'+s.n+'" dari template?'))return;
-  msg('Membuat sheet...');
-  google.script.run.withSuccessHandler(function(){muat()}).withFailureHandler(gagal).adminBuatSheet(s.y,s.m);
+  msg('Membuat sheet...');api('adminBuatSheet',{tahun:s.y,bulan:s.m}).then(muat).catch(gagal);
 }
 function pal(){
   $('pal').innerHTML='<span style="font-size:12px;color:var(--mu)">Kuas:</span>'+S.kodeList.concat(['Kosong']).map(function(k){
@@ -121,10 +135,11 @@ $('tb').addEventListener('mouseover',function(e){if(down)paint(e.target.closest(
 document.addEventListener('mouseup',function(){if(down){down=false;validasi()}});
 window.onbeforeunload=function(){return dirty?'Ada perubahan belum disimpan.':undefined};
 
+
 function generate(){
   if(!S)return msg('Muat jadwal dulu.',true);
   msg('Mengambil data roster...');
-  google.script.run.withSuccessHandler(function(R){
+  api('adminGetRoster').then(function(R){
     var p=S.sheet.split(' '),y=+p[1],m=BLN.indexOf(p[0]),skip=[],n=0,z=function(v){return('0'+v).slice(-2)};
     S.rows.forEach(function(r){
       var o=R.orang[r.nama.toLowerCase()],ro=o&&R.roster[o.roster];
@@ -142,32 +157,50 @@ function generate(){
     });
     dirty=true;gambar();
     msg('Roster diterapkan ke '+n+' karyawan.'+(skip.length?' Dilewati (roster atau Mulai Siklus belum diisi): '+skip.join(', ')+'.':'')+' Periksa lalu simpan.',skip.length>0);
-  }).withFailureHandler(gagal).adminGetRoster();
+  }).catch(gagal);
 }
 function salin(){
   if(!S)return msg('Muat jadwal dulu.',true);
   var prev=namaSheet(-1).n;msg('Mengambil '+prev+'...');
-  google.script.run.withSuccessHandler(function(p){
+  api('adminGetBulan',{sheet:prev}).then(function(p){
     var by={};p.rows.forEach(function(r){by[r.nama.toLowerCase()]=r});var hit=0;
     S.rows.forEach(function(r){var o=by[r.nama.toLowerCase()];if(!o)return;hit++;
       r.kode=r.kode.map(function(k,d){var v=o.kode[d]||'';return k=='C'?'C':(v=='C'?'':v)})});
     dirty=true;gambar();msg('Disalin dari '+prev+' untuk '+hit+' dari '+S.rows.length+' karyawan (cuti tidak ikut disalin).');
-  }).withFailureHandler(gagal).adminGetBulan(prev);
+  }).catch(gagal);
 }
 function simpan(){
   if(!S)return;if(!confirm('Simpan jadwal ke sheet "'+S.sheet+'"?'))return;
   busy(true);msg('Menyimpan...');
-  google.script.run.withSuccessHandler(function(t){busy(false);dirty=false;msg(t)}).withFailureHandler(gagal)
-    .adminSimpanBulan(S.sheet,S.rows.map(function(r){return r.kode}));
+  api('adminSimpanBulan',{sheet:S.sheet,matrix:S.rows.map(function(r){return r.kode})}).then(function(j){busy(false);dirty=false;msg(j.pesan)}).catch(gagal);
 }
 function ekspor(f){
   if(!S)return msg('Muat jadwal dulu.',true);
   if(dirty&&!confirm('Perubahan belum disimpan, export hanya memuat data di sheet. Lanjut?'))return;
   msg('Menyiapkan '+f.toUpperCase()+'...');
-  google.script.run.withSuccessHandler(function(x){
+  api('adminExport',{sheet:S.sheet,fmt:f}).then(function(x){
     var b=atob(x.b64),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
     var l=document.createElement('a');l.href=URL.createObjectURL(new Blob([a],{type:x.mime}));l.download=x.nama;l.click();msg('Diunduh: '+x.nama);
-  }).withFailureHandler(gagal).adminExport(S.sheet,f);
+  }).catch(gagal);
+}
+function bukaRoster(){
+  msg('Memuat roster...');
+  api('adminGetRoster').then(function(d){
+    R=d;var opt=Object.keys(d.roster);
+    $('rost').innerHTML='<table class="rt"><tr><th style="text-align:left">Nama</th><th style="text-align:left">Jabatan</th><th>Roster</th><th>Mulai Siklus</th></tr>'+
+      d.karyawan.map(function(k,i){return '<tr><td>'+esc(k.nama)+'</td><td>'+esc(k.jabatan)+'</td><td><select id="rs'+i+'"><option value=""></option>'+
+        opt.map(function(o){return '<option'+(o==k.roster?' selected':'')+'>'+esc(o)+'</option>'}).join('')+'</select></td><td><input type="date" id="rm'+i+'" value="'+k.mulai+'"></td></tr>'}).join('')+
+      '</table><div style="margin:10px 0"><button onclick="simpanRoster()">Simpan roster karyawan</button></div>'+
+      '<div class="f"><label>Tanggal merah (satu per baris, format 2026-12-25)</label><textarea id="mrh">'+d.merah.join('\n')+'</textarea></div>'+
+      '<div style="margin-top:8px"><button onclick="simpanMerah()">Simpan tanggal merah</button></div>';
+    msg('Data roster dimuat.');
+  }).catch(gagal);
+}
+function simpanRoster(){
+  api('adminSimpanRoster',{list:R.karyawan.map(function(k,i){return {nama:k.nama,roster:$('rs'+i).value,mulai:$('rm'+i).value}})}).then(function(j){msg(j.pesan)}).catch(gagal);
+}
+function simpanMerah(){
+  api('adminSimpanMerah',{list:$('mrh').value.split('\n').map(function(s){return s.trim()}).filter(Boolean)}).then(function(j){msg(j.pesan)}).catch(gagal);
 }
 
 function validasi(){
