@@ -79,7 +79,7 @@ tr.h1 th{height:26px;font-size:12px}tr.h2 th{top:26px}
 #tt::before{content:"✓";margin-right:9px;color:#6ee7a8;font-weight:700}#tt.e{background:#7f1d1d}#tt.e::before{content:"⚠";color:#fecaca}
 @keyframes up{from{opacity:0;transform:translate(-50%,10px)}}
 @media(max-width:760px){main{padding:12px}.top{padding:10px 12px}.grp{width:100%}.t2{display:none}}
-</style>
+th.hol{background:#fdecec;cursor:help}th.hol::after{content:attr(data-hm);position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);background:#14251c;color:#fff;padding:5px 9px;border-radius:8px;font-size:11.5px;font-weight:500;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:30}th.hol:hover::after{opacity:1}</style>
 </head>
 <body>
 <div id="bar"></div>
@@ -205,7 +205,7 @@ function muat(hint){
 function muatCtx(){
   var f=function(n){
     if(MC[n]&&Date.now()-MC[n].t<120000)return Promise.resolve(MC[n].v);
-    return api('adminGetBulan',{sheet:n}).then(function(d){var by={};d.rows.forEach(function(r){by[r.nama.toLowerCase()]=r.kode});var v={sheet:n,hari:d.hari,by:by};MC[n]={t:Date.now(),v:v};return v}).catch(function(){return null})};
+    return api('adminGetBulan',{sheet:n}).then(function(d){var by={};d.rows.forEach(function(r){by[r.nama.toLowerCase()]=r.kode});var v={sheet:n,hari:d.hari,by:by,merah:d.merah||[]};MC[n]={t:Date.now(),v:v};return v}).catch(function(){return null})};
   return Promise.all([f(namaSheet(-1).n),f(namaSheet(1).n)]).then(function(x){S.ctx={prev:x[0],next:x[1]}});
 }
 function pindah(){
@@ -242,14 +242,20 @@ function pal(){
     return '<button class="k-'+k.toLowerCase()+(k==brush?' on':'')+'" onclick="brush=\''+k+'\';pal()">'+esc(k)+'</button>'}).join('');
 }
 function kc(k){var u=(k||'').toLowerCase();return /^(p|m|s|off|c)$/.test(u)?'k-'+u:(u?'k-c':'')}
+function holNama(o,tgl){
+  if(!o||!o.merah||!o.merah.length)return '';
+  var p=o.sheet.split(' '),m=BLN.indexOf(p[0]),iso=p[1]+'-'+('0'+(m+1)).slice(-2)+'-'+('0'+tgl).slice(-2);
+  for(var i=0;i<o.merah.length;i++)if(o.merah[i].tgl==iso)return o.merah[i].nama||'Tanggal merah';
+  return '';
+}
 function gambar(){
   var n=+$('ctx').value,P=S.ctx&&S.ctx.prev,N=S.ctx&&S.ctx.next,D=S.hari.length,i,j;
   var pi=P&&n?Math.max(0,P.hari.length-n):0,pn=P&&n?P.hari.length-pi:0,nn=N&&n?Math.min(n,N.hari.length):0;
-  var th=function(x,c){return '<th class="'+c+(x.hari=='Minggu'?' sun':'')+'">'+x.tgl+'<br><small>'+x.hari.slice(0,3)+'</small></th>'};
+  var th=function(x,c,o){var hm=holNama(o,x.tgl);return '<th class="'+c+(x.hari=='Minggu'||hm?' sun':'')+(hm?' hol':'')+'"'+(hm?' data-hm="'+esc(hm)+'" data-t="'+x.tgl+'" data-s="'+esc(o.sheet)+'"':'')+'>'+x.tgl+'<br><small>'+x.hari.slice(0,3)+'</small></th>'};
   var h='<tr class="h1"><th class="nm" rowspan="2">Nama</th>'+(pn?'<th class="ctx" colspan="'+pn+'">'+P.sheet+' (referensi)</th>':'')+'<th class="sep" colspan="'+D+'">'+S.sheet+'</th>'+(nn?'<th class="ctx sep" colspan="'+nn+'">'+N.sheet+' (referensi)</th>':'')+'</tr><tr class="h2">';
-  for(i=pi;i<pi+pn;i++)h+=th(P.hari[i],'ctx');
-  S.hari.forEach(function(x,d){h+=th(x,d==0?'sep':'')});
-  for(i=0;i<nn;i++)h+=th(N.hari[i],i==0?'ctx sep':'ctx');
+  for(i=pi;i<pi+pn;i++)h+=th(P.hari[i],'ctx',P);
+  S.hari.forEach(function(x,d){h+=th(x,d==0?'sep':'',S)});
+  for(i=0;i<nn;i++)h+=th(N.hari[i],i==0?'ctx sep':'ctx',N);
   h+='</tr>';
   S.rows.forEach(function(r,ri){
     var key=r.nama.toLowerCase(),pk=P&&P.by[key],nk=N&&N.by[key];
@@ -271,6 +277,7 @@ function paint(td){
 }
 $('tb').addEventListener('mousedown',function(e){down=true;paint(e.target.closest('td'));e.preventDefault()});
 $('tb').addEventListener('mouseover',function(e){if(down)paint(e.target.closest('td'))});
+$('tb').addEventListener('click',function(e){var t=e.target.closest('th.hol');if(t)msg(t.dataset.t+' '+t.dataset.s+': '+t.dataset.hm)});
 document.addEventListener('mouseup',function(){if(down){down=false;validasi()}});
 window.onbeforeunload=function(){return dirty?'Ada perubahan belum disimpan.':undefined};
 
